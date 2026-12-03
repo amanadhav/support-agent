@@ -27,22 +27,28 @@ reaches the backend over the same streaming endpoint as chat.
 1. **INTAKE**: take the session lock, append the user message, emit `turn.started`.
 2. **INTENT**: a structured call on the fast model classifies the request (policy question,
    account info, account action, chitchat, handoff request, out of scope) and rewrites it
-   into a standalone search query.
+   into a standalone search query. After 3 seconds (`AGENT_INTENT_TIMEOUT_S`) or on failure
+   a keyword classifier answers instead.
 3. **RETRIEVE**: hybrid search (dense + BM25, reciprocal rank fusion) over the policy corpus,
    filtered to the customer's tier once it is known. The top dense similarity is banded into
    high, medium, or low confidence.
 4. **GATE** (deterministic, no model): out of scope requests are declined. Policy questions
-   with low retrieval confidence are escalated to a human instead of answered.
-5. **REASON**: the agent model streams with the stable system prompt, a per-turn context
-   block (identity, tier, passages), and the tool list. Tool calls are validated, gated,
-   executed with retries, and streamed to the UI as they progress. The loop is capped.
+   the corpus cannot answer are escalated with a ticket instead of answered: a system prompt
+   rule tells the model to do so, and a deterministic backstop opens the ticket when
+   retrieval confidence is low.
+5. **REASON**: the agent model streams with the stable system prompt, the history, and then
+   a per-turn context block (identity, tier, passages) and the tool list. The context goes
+   after the history so the provider prompt cache keeps hitting. Tool calls are validated,
+   gated, executed with retries, and streamed to the UI as they progress. The loop is capped
+   at 6 model calls (`AGENT_MAX_MODEL_CALLS`).
 6. **VERIFY**: a second fast-model call checks every factual claim against the retrieved
-   passages and tool results. An ungrounded answer is regenerated once, then escalated.
+   passages, tool results, and session facts. An ungrounded answer is regenerated once, then
+   escalated.
 7. **FINALIZE**: persist the assistant message, session state, and the trace. Emit `trace`
    and `turn.completed`.
 8. **FALLBACK** (from any state): when the model chain is exhausted the turn degrades to a
-   safe reply that quotes the best policy passage when confidence is high, and offers a
-   ticket. History stays valid for the next turn.
+   safe reply that quotes the top retrieved passage and offers a ticket. History stays valid
+   for the next turn.
 
 ## Module map
 
@@ -53,13 +59,13 @@ wires concrete implementations together.
 | Path | Responsibility | May import |
 |---|---|---|
 | `backend/app/contracts/` | Frozen shared models, events, and protocols | nothing |
-| `backend/app/core/` | Settings base, logging, ids, clock, PII redaction | contracts |
+| `backend/app/core/` | Settings base, app settings, logging, ids, clock, errors, PII redaction | contracts |
 | `backend/app/llm/` | Provider adapters, resilient gateway, pricing, offline mock model | contracts, core |
 | `backend/app/rag/` | Corpus, chunking, embeddings, Qdrant store, retriever, confidence, ingest, evals | contracts, core |
 | `backend/app/tools/` | Mock CRM data, tool specs, validation, gating, retries, tool chaos | contracts, core |
 | `backend/app/sessions/` | Session stores, locks, history window utilities | contracts, core |
 | `backend/app/observability/` | Trace builder, trace store, cost roll-ups | contracts, core |
-| `backend/app/agent/` | State machine, prompts, guardrails, degraded mode | contracts, core (others through protocols) |
+| `backend/app/agent/` | State machine, prompts, intent and grounding judges, degraded mode | contracts, core (others through protocols) |
 | `backend/app/api/` | FastAPI routes, SSE framing, error mapping | contracts, core |
 | `backend/app/container.py` | Composition root | everything |
 | `backend/data/policies/` | Knowledge base (markdown with frontmatter) | n/a |
@@ -111,13 +117,17 @@ prefix:
 
 | Prefix | Module |
 |---|---|
-| `APP_` | core and api (CORS, log level, session TTL, chaos switch) |
+| `APP_` | core and api (runner, CORS, log level, sessions, trace retention, chaos switch) |
+| `AGENT_` | agent (model call cap, history window, intent timeout, verification switch) |
 | `LLM_` | llm (provider chain, models, timeouts, retries) |
 | `RAG_` | rag (embedding provider, chunking, thresholds, top k) |
-| `TOOLS_` | tools (latency simulation, retry policy) |
+| `TOOLS_` | tools (latency simulation, retry policy, confirmation expiry) |
 
 Standard vendor names are used unprefixed: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`,
-`OPENAI_BASE_URL`, `QDRANT_URL`, `QDRANT_API_KEY`.
+`OPENAI_BASE_URL`, `QDRANT_URL`, `QDRANT_API_KEY`. `APP_RUNNER` defaults to `agent` (the
+orchestrator); `fixture` replays canned event streams for development. Every variable with
+its default is listed in `.env.example`. The frontend reads `NEXT_PUBLIC_API_URL`,
+`NEXT_PUBLIC_MOCK`, and `NEXT_PUBLIC_MOCK_SPEED` at build time.
 
 ## Local ports
 
