@@ -1,0 +1,51 @@
+[project]
+name = "nimbus-support-backend"
+version = "0.1.0"
+description = "Customer support AI agent backend: streaming chat, live voice, RAG, and tool orchestration"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "python-dotenv>=1.0",
+    "httpx>=0.27",
+    "anthropic>=0.40",
+    "openai>=1.50",
+    "qdrant-client>=1.12",
+    "fastembed>=0.5",
+    "websockets>=13",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "ruff>=0.8",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["."]
+markers = [
+    "slow: needs the real embedding model or other heavy resources",
+    "live: calls a real upstream API and needs keys",
+]
+addopts = "-q -m 'not live and not slow'"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = [".venv", "data"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "ASYNC"]
+ignore = ["B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["B011"]
