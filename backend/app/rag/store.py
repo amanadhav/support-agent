@@ -255,6 +255,7 @@ class PolicyStore:
             try:
                 self._recreate(embedder.dimension)
                 self._upsert(chunks, dense, sparse)
+                self._verify_point_count(len(chunks))
                 self._client.update_collection(self.collection, metadata=asdict(expected))
             except Exception as exc:
                 raise StoreError(f"indexing into {self.collection!r} failed: {exc}") from exc
@@ -274,6 +275,7 @@ class PolicyStore:
 
     def _recreate(self, dimension: int) -> None:
         if self._client.collection_exists(self.collection):
+            self._release_local_storage()
             self._client.delete_collection(self.collection)
         self._client.create_collection(
             self.collection,
@@ -290,6 +292,28 @@ class PolicyStore:
                 field_name=TIER_FIELD,
                 field_schema=models.PayloadSchemaType.KEYWORD,
             )
+
+    def _verify_point_count(self, expected: int) -> None:
+        """Fail loudly if the rebuilt collection holds anything but the new chunks."""
+        points = self._client.count(self.collection, exact=True).count
+        if points != expected:
+            raise StoreError(f"rebuilt index holds {points} points, expected {expected}")
+
+    def _release_local_storage(self) -> None:
+        """Close the embedded collection's SQLite file before it is deleted.
+
+        The embedded client's `delete_collection` removes the collection directory with
+        errors ignored. Windows refuses to delete an open file, so without this the old
+        points came back in the recreated collection (stale policy text, and a rebuild on
+        every start). The client has no public way to close one collection, hence the
+        private attribute; the on-disk tests fail if a client upgrade changes it.
+        """
+        if self.mode != "local":
+            return
+        local = getattr(self._client, "_client", None)
+        collection = getattr(local, "collections", {}).get(self.collection)
+        if collection is not None:
+            collection.close()
 
     def _upsert(
         self,
@@ -381,6 +405,26 @@ class PolicyStore:
             points=int(points),
             manifest=IndexManifest.from_metadata(info.config.metadata),
         )
+
+    def point_ids(self) -> list[str]:
+        """Every point id in the collection (a few hundred at most for this corpus)."""
+        ids: list[str] = []
+        offset: models.ExtendedPointId | None = None
+        try:
+            with self._lock:
+                while True:
+                    records, offset = self._client.scroll(
+                        self.collection,
+                        limit=256,
+                        offset=offset,
+                        with_payload=False,
+                        with_vectors=False,
+                    )
+                    ids.extend(str(record.id) for record in records)
+                    if offset is None:
+                        return ids
+        except Exception as exc:
+            raise StoreError(f"could not list points of {self.collection!r}: {exc}") from exc
 
     def close(self) -> None:
         with self._lock:

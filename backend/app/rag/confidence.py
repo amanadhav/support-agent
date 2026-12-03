@@ -146,10 +146,12 @@ def assess(
         )
     elif novel:
         band = ConfidenceBand.MEDIUM
-        shown = ", ".join(novel[:3]) + (" and more" if len(novel) > 3 else "")
+        # Only a count: the reason reaches traces and the drawer, and the terms are the
+        # customer's own words (they could be a name or an email address).
+        noun = "term never appears" if len(novel) == 1 else "terms never appear"
         reason = (
             f"Top passage similarity {score:.2f} is above the high threshold {high:.2f}, but "
-            f"the knowledge base never mentions: {shown}. Capped at medium."
+            f"{len(novel)} query {noun} in the knowledge base. Capped at medium."
         )
     else:
         band = ConfidenceBand.HIGH

@@ -88,7 +88,10 @@ def test_no_hits_is_low() -> None:
 def test_novel_terms_cap_high_at_medium_but_never_lower() -> None:
     capped = assess([hit(0.9)], THRESHOLDS, novel=["aws"])
     assert capped.band is ConfidenceBand.MEDIUM
-    assert "aws" in capped.reason
+    assert "1 query term never appears" in capped.reason
+    assert "aws" not in capped.reason  # the customer's words stay out of traces
+    many = assess([hit(0.9)], THRESHOLDS, novel=["a@b.example", "zed", "yo", "xi"])
+    assert "4 query terms never appear" in many.reason and "b.example" not in many.reason
     assert assess([hit(0.6)], THRESHOLDS, novel=["aws"]).band is ConfidenceBand.MEDIUM
     assert assess([hit(0.2)], THRESHOLDS, novel=["aws"]).band is ConfidenceBand.LOW
 
