@@ -8,8 +8,8 @@ prompts, latency, tokens, cost) for an observability drawer.
 
 * **Live demo: https://nimbus-support-agent-vert.vercel.app** (frontend on Vercel, backend
   on Railway at https://backend-production-b6b0f9a1.up.railway.app)
-* Loom walkthrough: `<LOOM_URL>` (placeholder, the author fills this in; the script is in
-  [docs/LOOM_SCRIPT.md](docs/LOOM_SCRIPT.md))
+* **Video walkthrough: https://youtu.be/UlgoJO8BWxA** (7 minutes: chat, the tool chain, RAG
+  and guardrails, fallbacks, and voice with interruption)
 
 The live demo runs on OpenAI (`gpt-5.6-terra` for the agent, `gpt-6-luna` for the fast
 intent and verification calls). Measured against it: time to first token 1.4 to 1.8
