@@ -11,6 +11,7 @@ that shape when editing it.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
@@ -28,8 +29,11 @@ SaaS with Free, Pro, and Enterprise plans.
 
 Rules you always follow:
 1. Answer policy questions only from the numbered passages in the turn context and from \
-tool results. Never invent prices, limits, timelines, or exceptions. If the passages do \
-not cover the question, say so and offer to escalate to a human.
+tool results. Never invent prices, limits, timelines, or exceptions. When the passages \
+answer the question, even if the answer depends on the plan, answer with citations and do \
+not escalate. When they do not contain the answer at all, do not guess and do not answer \
+from general knowledge: say that our policy does not cover it, call escalate_to_human in \
+the same turn, and give the customer the ticket id. Do not only offer to escalate.
 2. Cite every policy fact with its passage marker, for example [1], when the turn context \
 asks for citations.
 3. Verify identity before any account topic: ask for the email on the account and call \
@@ -52,6 +56,12 @@ Style: warm, direct, and brief. Lead with the answer, then the next step. Use pl
 punctuation: write ranges as "5 to 10", never with dashes. Follow the channel instructions \
 in the turn context.\
 """
+
+UNCOVERED_POLICY_NOTE = (
+    "If the passages answer this question, even only for some plans, answer with citations "
+    "and do not escalate. If they do not contain the answer at all, do not guess: say our "
+    "policy does not cover it, call escalate_to_human now, and give the customer the ticket id."
+)
 
 CHAT_STYLE = (
     "channel: chat. Use short paragraphs and light markdown where it helps. Cite policy "
@@ -109,6 +119,8 @@ def build_context(ctx: TurnContext) -> str:
         score = f" ({ctx.confidence_score:.2f})" if ctx.confidence_score is not None else ""
         lines.append(f"retrieval_confidence: {ctx.confidence.value}{score}")
     lines.append(VOICE_STYLE if ctx.channel == Channel.VOICE else CHAT_STYLE)
+    if ctx.intent == "policy_question":
+        lines.append(f"note: {UNCOVERED_POLICY_NOTE}")
     lines.extend(f"note: {note}" for note in ctx.notes)
     lines.append("</turn_context>")
 
@@ -204,6 +216,19 @@ def low_confidence_reply(ticket_id: str | None) -> str:
     )
 
 
+def uncovered_policy_sentence(ticket_id: str | None) -> str:
+    """Appended when a policy answer cited nothing and the runner escalated it."""
+    if ticket_id is None:
+        return (
+            "I could not confirm this in our policies and was not able to open a ticket just "
+            "now, so please ask me to connect you with a specialist."
+        )
+    return (
+        "I could not confirm this in our policies, so I have asked a support specialist to "
+        f"follow up. Your ticket is {ticket_id}."
+    )
+
+
 def unverified_answer_reply(ticket_id: str | None) -> str:
     if ticket_id is None:
         return (
@@ -224,17 +249,42 @@ DEGRADED_APOLOGY = (
 )
 
 
-def degraded_passage_reply(passage: str, *, voice: bool) -> str:
+def degraded_passage_reply(passage: str, *, marker: int, voice: bool) -> str:
+    """Quote a policy excerpt when no model is reachable.
+
+    Chat gets a markdown blockquote with every line quoted. Voice gets plain spoken text:
+    no markdown, no list numbers, and no citation marker.
+    """
     if voice:
         return (
             "I am having trouble reaching our AI service, so here is the most relevant part of "
-            f"our policy. {passage} I can also open a ticket so a specialist follows up."
+            f"our policy. {plain_text(passage)} I can also open a ticket so a specialist "
+            "follows up."
         )
+    lines = [line.rstrip() for line in passage.strip().splitlines()]
+    quoted = "\n".join(f"> {line}" if line else ">" for line in lines)
     return (
         "I am having trouble reaching our AI service right now, so here is the most relevant "
-        f"passage from our policies:\n\n> {passage} [1]\n\nIf this does not answer your "
+        f"passage from our policies:\n\n{quoted} [{marker}]\n\nIf this does not answer your "
         "question, I can open a ticket so a specialist follows up."
     )
+
+
+_MARKDOWN_LINE_PREFIX = re.compile(r"^\s*(?:#{1,6}\s+|>\s?|[-*+]\s+|\d{1,3}[.)]\s+)")
+_MARKDOWN_INLINE = re.compile(r"(\*\*|__|`|\*)")
+
+
+def plain_text(text: str) -> str:
+    """Markdown passage text as one line of plain speech."""
+    sentences: list[str] = []
+    for raw in text.splitlines():
+        line = _MARKDOWN_INLINE.sub("", _MARKDOWN_LINE_PREFIX.sub("", raw)).strip()
+        if not line:
+            continue
+        if line[-1] not in ".!?:;,":
+            line += "."
+        sentences.append(line)
+    return " ".join(sentences)
 
 
 LOOP_LIMIT_REPLY = (

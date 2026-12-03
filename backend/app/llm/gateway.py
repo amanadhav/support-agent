@@ -2,7 +2,9 @@
 
 One call walks a chain of targets (provider and model pairs): the primary provider with
 the model for the request role, then the same provider's fallback agent model (agent role
-only), then the fallback provider when one is configured. Each target is guarded by a
+only), then the fallback provider when one is configured. A fast-role call with no fallback
+provider falls back to the same provider's agent model instead, so intent and verification
+calls always have a second hop. Each target is guarded by a
 circuit breaker and gets attempts with a first-token timeout, an idle timeout between
 stream events, and a total timeout. Transient failures retry with exponential backoff and
 full jitter, everything else moves down the chain.
@@ -486,6 +488,11 @@ class ResilientLLMGateway:
         candidates = [Target(self._primary, self._primary.model_for(role))]
         if role == "agent":
             candidates.append(Target(self._primary, self._primary.model_for(AGENT_FALLBACK_ROLE)))
+        elif self._fallback is None:
+            # A fast call (intent, verification) with no fallback provider still gets a
+            # second hop: the same provider's agent model, which is up when only the fast
+            # model is rate limited or overloaded.
+            candidates.append(Target(self._primary, self._primary.model_for("agent")))
         if self._fallback is not None:
             candidates.append(Target(self._fallback, self._fallback.model_for(role)))
         chain: list[Target] = []

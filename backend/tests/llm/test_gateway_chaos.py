@@ -95,6 +95,24 @@ async def test_fast_role_falls_back_to_the_fallback_provider_under_chaos(clock, 
     assert events[-1].record.fallback_from == "primary/fast-model"
 
 
+async def test_fast_role_without_a_fallback_provider_falls_back_to_the_agent_model(
+    clock, sleep
+) -> None:
+    primary = ScriptedProvider()
+    gateway = gateway_for(primary, clock, sleep)
+
+    events = await drain(
+        gateway.stream(
+            user_request(role="fast", purpose="verify"), chaos=ChaosFlags(llm_rate_limit=True)
+        )
+    )
+
+    assert primary.models_called() == ["agent-model"]
+    assert failures_in(events)[-1].fallback_to == "primary/agent-model"
+    assert events[-1].record.fallback_from == "primary/fast-model"
+    assert events[-1].record.purpose == "verify"
+
+
 async def test_all_down_fails_every_target_and_raises_unavailable(clock, sleep) -> None:
     primary = ScriptedProvider()
     secondary = ScriptedProvider("secondary", models=ModelMap(agent="other", fast="other-fast"))
