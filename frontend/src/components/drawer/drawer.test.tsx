@@ -67,6 +67,14 @@ describe("Inspector", () => {
     expect(screen.getByText("Send a message to see its trace here.")).toBeInTheDocument();
   });
 
+  it("wraps the tab strip instead of scrolling it sideways", async () => {
+    renderInspector(await storeWithTurn("What is the refund window for the Pro plan?"));
+    const list = screen.getByRole("tablist", { name: "Trace sections" });
+    expect(list).toHaveClass("flex-wrap");
+    expect(list).not.toHaveClass("overflow-x-auto");
+    expect(within(list).getAllByRole("tab")).toHaveLength(6);
+  });
+
   it("walks every tab for a retrieval turn", async () => {
     const user = userEvent.setup();
     renderInspector(await storeWithTurn("What is the refund window for the Pro plan?"));

@@ -124,13 +124,13 @@ function InspectorBody({ onClose, title }: { onClose: () => void; title: ReactNo
               >
                 <Tabs.List
                   aria-label="Trace sections"
-                  className="-mx-4 flex gap-1 overflow-x-auto border-b border-line px-4"
+                  className="flex flex-wrap gap-x-0.5 border-b border-line"
                 >
                   {DRAWER_TABS.map((tab) => (
                     <Tabs.Trigger
                       key={tab}
                       value={tab}
-                      className="-mb-px shrink-0 border-b-2 border-transparent px-2.5 py-2 text-xs font-medium text-fg-muted hover:text-fg data-[state=active]:border-accent data-[state=active]:text-fg"
+                      className="-mb-px border-b-2 border-transparent px-2 py-2 text-xs font-medium text-fg-muted hover:text-fg data-[state=active]:border-accent data-[state=active]:text-fg"
                     >
                       {TAB_LABELS[tab]}
                     </Tabs.Trigger>
