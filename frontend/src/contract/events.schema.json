@@ -1,0 +1,3559 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Nimbus support agent contract",
+  "version": "1.0.0",
+  "type": "object",
+  "properties": {
+    "AgentEvent": {
+      "discriminator": {
+        "mapping": {
+          "action.proposed": "#/$defs/ActionProposed",
+          "action.result": "#/$defs/ActionResult",
+          "customer.updated": "#/$defs/CustomerUpdated",
+          "error": "#/$defs/ErrorEvent",
+          "escalation": "#/$defs/EscalationEvent",
+          "fallback": "#/$defs/FallbackEvent",
+          "guardrail": "#/$defs/GuardrailEvent",
+          "heartbeat": "#/$defs/Heartbeat",
+          "llm.call": "#/$defs/LLMCallEvent",
+          "message.completed": "#/$defs/MessageCompleted",
+          "message.delta": "#/$defs/MessageDelta",
+          "retrieval": "#/$defs/RetrievalEvent",
+          "session": "#/$defs/SessionEvent",
+          "step": "#/$defs/StepEvent",
+          "tool.finished": "#/$defs/ToolFinished",
+          "tool.progress": "#/$defs/ToolProgress",
+          "tool.started": "#/$defs/ToolStarted",
+          "trace": "#/$defs/TraceEvent",
+          "transcript": "#/$defs/TranscriptEvent",
+          "tts.audio.end": "#/$defs/TtsAudioEnd",
+          "tts.audio.start": "#/$defs/TtsAudioStart",
+          "turn.completed": "#/$defs/TurnCompleted",
+          "turn.started": "#/$defs/TurnStarted",
+          "verification": "#/$defs/VerificationEvent",
+          "voice.ready": "#/$defs/VoiceReady",
+          "voice.state": "#/$defs/VoiceState"
+        },
+        "propertyName": "type"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/SessionEvent"
+        },
+        {
+          "$ref": "#/$defs/TurnStarted"
+        },
+        {
+          "$ref": "#/$defs/StepEvent"
+        },
+        {
+          "$ref": "#/$defs/RetrievalEvent"
+        },
+        {
+          "$ref": "#/$defs/ToolStarted"
+        },
+        {
+          "$ref": "#/$defs/ToolProgress"
+        },
+        {
+          "$ref": "#/$defs/ToolFinished"
+        },
+        {
+          "$ref": "#/$defs/CustomerUpdated"
+        },
+        {
+          "$ref": "#/$defs/MessageDelta"
+        },
+        {
+          "$ref": "#/$defs/MessageCompleted"
+        },
+        {
+          "$ref": "#/$defs/ActionProposed"
+        },
+        {
+          "$ref": "#/$defs/ActionResult"
+        },
+        {
+          "$ref": "#/$defs/EscalationEvent"
+        },
+        {
+          "$ref": "#/$defs/GuardrailEvent"
+        },
+        {
+          "$ref": "#/$defs/VerificationEvent"
+        },
+        {
+          "$ref": "#/$defs/LLMCallEvent"
+        },
+        {
+          "$ref": "#/$defs/FallbackEvent"
+        },
+        {
+          "$ref": "#/$defs/TraceEvent"
+        },
+        {
+          "$ref": "#/$defs/TurnCompleted"
+        },
+        {
+          "$ref": "#/$defs/ErrorEvent"
+        },
+        {
+          "$ref": "#/$defs/Heartbeat"
+        },
+        {
+          "$ref": "#/$defs/VoiceReady"
+        },
+        {
+          "$ref": "#/$defs/TranscriptEvent"
+        },
+        {
+          "$ref": "#/$defs/VoiceState"
+        },
+        {
+          "$ref": "#/$defs/TtsAudioStart"
+        },
+        {
+          "$ref": "#/$defs/TtsAudioEnd"
+        }
+      ]
+    },
+    "VoiceClientMessage": {
+      "discriminator": {
+        "mapping": {
+          "hello": "#/$defs/VoiceHello",
+          "interrupt": "#/$defs/VoiceInterrupt",
+          "ping": "#/$defs/VoicePing",
+          "user.transcript": "#/$defs/VoiceUserTranscript"
+        },
+        "propertyName": "type"
+      },
+      "oneOf": [
+        {
+          "$ref": "#/$defs/VoiceHello"
+        },
+        {
+          "$ref": "#/$defs/VoiceUserTranscript"
+        },
+        {
+          "$ref": "#/$defs/VoiceInterrupt"
+        },
+        {
+          "$ref": "#/$defs/VoicePing"
+        }
+      ]
+    },
+    "ChatStreamRequest": {
+      "$ref": "#/$defs/ChatStreamRequest"
+    },
+    "SessionSnapshot": {
+      "$ref": "#/$defs/SessionSnapshot"
+    },
+    "InterruptRequest": {
+      "$ref": "#/$defs/InterruptRequest"
+    },
+    "InterruptResponse": {
+      "$ref": "#/$defs/InterruptResponse"
+    },
+    "HealthResponse": {
+      "$ref": "#/$defs/HealthResponse"
+    },
+    "ConfigResponse": {
+      "$ref": "#/$defs/ConfigResponse"
+    },
+    "Trace": {
+      "$ref": "#/$defs/Trace"
+    },
+    "ChaosFlags": {
+      "$ref": "#/$defs/ChaosFlags"
+    }
+  },
+  "$defs": {
+    "ActionDecision": {
+      "additionalProperties": false,
+      "description": "The customer pressed Confirm or Cancel on an action card.",
+      "properties": {
+        "action_id": {
+          "title": "Action Id",
+          "type": "string"
+        },
+        "decision": {
+          "enum": [
+            "confirm",
+            "cancel"
+          ],
+          "title": "Decision",
+          "type": "string"
+        }
+      },
+      "required": [
+        "action_id",
+        "decision"
+      ],
+      "title": "ActionDecision",
+      "type": "object"
+    },
+    "ActionProposed": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "default": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "default": 0.0,
+          "title": "Ts",
+          "type": "number"
+        },
+        "turn_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn Id"
+        },
+        "type": {
+          "const": "action.proposed",
+          "default": "action.proposed",
+          "title": "Type",
+          "type": "string"
+        },
+        "action": {
+          "$ref": "#/$defs/PendingAction"
+        }
+      },
+      "required": [
+        "action"
+      ],
+      "title": "ActionProposed",
+      "type": "object"
+    },
+    "ActionResult": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "default": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "default": 0.0,
+          "title": "Ts",
+          "type": "number"
+        },
+        "turn_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn Id"
+        },
+        "type": {
+          "const": "action.result",
+          "default": "action.result",
+          "title": "Type",
+          "type": "string"
+        },
+        "action_id": {
+          "title": "Action Id",
+          "type": "string"
+        },
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "executed",
+            "cancelled",
+            "failed",
+            "expired"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "receipt": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Receipt"
+        },
+        "message": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Message"
+        }
+      },
+      "required": [
+        "action_id",
+        "action",
+        "status"
+      ],
+      "title": "ActionResult",
+      "type": "object"
+    },
+    "Channel": {
+      "enum": [
+        "chat",
+        "voice"
+      ],
+      "title": "Channel",
+      "type": "string"
+    },
+    "ChaosFlags": {
+      "additionalProperties": false,
+      "description": "Failure injection switches used to demonstrate resilience. Demo and test only.",
+      "properties": {
+        "llm_timeout": {
+          "default": false,
+          "title": "Llm Timeout",
+          "type": "boolean"
+        },
+        "llm_rate_limit": {
+          "default": false,
+          "title": "Llm Rate Limit",
+          "type": "boolean"
+        },
+        "llm_server_error": {
+          "default": false,
+          "title": "Llm Server Error",
+          "type": "boolean"
+        },
+        "llm_all_down": {
+          "default": false,
+          "title": "Llm All Down",
+          "type": "boolean"
+        },
+        "tool_failure": {
+          "default": "off",
+          "enum": [
+            "off",
+            "once",
+            "always"
+          ],
+          "title": "Tool Failure",
+          "type": "string"
+        },
+        "tool_failure_target": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tool Failure Target"
+        },
+        "tool_slow_ms": {
+          "default": 0,
+          "maximum": 30000,
+          "minimum": 0,
+          "title": "Tool Slow Ms",
+          "type": "integer"
+        },
+        "retrieval_down": {
+          "default": false,
+          "title": "Retrieval Down",
+          "type": "boolean"
+        },
+        "sticky": {
+          "default": false,
+          "title": "Sticky",
+          "type": "boolean"
+        }
+      },
+      "title": "ChaosFlags",
+      "type": "object"
+    },
+    "ChatStreamRequest": {
+      "additionalProperties": false,
+      "description": "Body of POST /api/chat/stream. The response is a text/event-stream of AgentEvent.",
+      "properties": {
+        "session_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Session Id"
+        },
+        "message": {
+          "maxLength": 4000,
+          "minLength": 1,
+          "title": "Message",
+          "type": "string"
+        },
+        "channel": {
+          "$ref": "#/$defs/Channel",
+          "default": "chat"
+        },
+        "client_message_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Client Message Id"
+        },
+        "action_decision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ActionDecision"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "chaos": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ChaosFlags"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "title": "ChatStreamRequest",
+      "type": "object"
+    },
+    "Citation": {
+      "additionalProperties": false,
+      "properties": {
+        "n": {
+          "title": "N",
+          "type": "integer"
+        },
+        "chunk_id": {
+          "title": "Chunk Id",
+          "type": "string"
+        },
+        "doc_id": {
+          "title": "Doc Id",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "section": {
+          "title": "Section",
+          "type": "string"
+        }
+      },
+      "required": [
+        "n",
+        "chunk_id",
+        "doc_id",
+        "title",
+        "section"
+      ],
+      "title": "Citation",
+      "type": "object"
+    },
+    "Confidence": {
+      "additionalProperties": false,
+      "properties": {
+        "band": {
+          "$ref": "#/$defs/ConfidenceBand"
+        },
+        "score": {
+          "title": "Score",
+          "type": "number"
+        },
+        "high_threshold": {
+          "title": "High Threshold",
+          "type": "number"
+        },
+        "low_threshold": {
+          "title": "Low Threshold",
+          "type": "number"
+        },
+        "reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reason"
+        }
+      },
+      "required": [
+        "band",
+        "score",
+        "high_threshold",
+        "low_threshold"
+      ],
+      "title": "Confidence",
+      "type": "object"
+    },
+    "ConfidenceBand": {
+      "enum": [
+        "high",
+        "medium",
+        "low"
+      ],
+      "title": "ConfidenceBand",
+      "type": "string"
+    },
+    "ConfigResponse": {
+      "additionalProperties": false,
+      "description": "GET /api/config. Capabilities the UI adapts to.",
+      "properties": {
+        "version": {
+          "title": "Version",
+          "type": "string"
+        },
+        "mock_llm": {
+          "title": "Mock Llm",
+          "type": "boolean"
+        },
+        "llm": {
+          "additionalProperties": true,
+          "title": "Llm",
+          "type": "object"
+        },
+        "rag": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RagInfo"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "voice": {
+          "$ref": "#/$defs/VoiceCapabilities"
+        },
+        "chaos_enabled": {
+          "default": true,
+          "title": "Chaos Enabled",
+          "type": "boolean"
+        },
+        "demo_accounts": {
+          "items": {
+            "$ref": "#/$defs/DemoAccount"
+          },
+          "title": "Demo Accounts",
+          "type": "array"
+        }
+      },
+      "required": [
+        "version",
+        "mock_llm"
+      ],
+      "title": "ConfigResponse",
+      "type": "object"
+    },
+    "CustomerContext": {
+      "additionalProperties": false,
+      "description": "What the session knows about the verified customer. Built up by tool results.",
+      "properties": {
+        "customer_id": {
+          "title": "Customer Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "email": {
+          "title": "Email",
+          "type": "string"
+        },
+        "company": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Company"
+        },
+        "tier": {
+          "$ref": "#/$defs/Tier"
+        },
+        "verification": {
+          "$ref": "#/$defs/VerificationLevel",
+          "default": "email"
+        },
+        "subscription_status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Subscription Status"
+        },
+        "contract_status": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Contract Status"
+        }
+      },
+      "required": [
+        "customer_id",
+        "name",
+        "email",
+        "tier"
+      ],
+      "title": "CustomerContext",
+      "type": "object"
+    },
+    "CustomerUpdated": {
+      "additionalProperties": false,
+      "description": "Identity, tier, or contract knowledge changed. Drives the header badge.",
+      "properties": {
+        "seq": {
+          "default": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "default": 0.0,
+          "title": "Ts",
+          "type": "number"
+        },
+        "turn_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn Id"
+        },
+        "type": {
+          "const": "customer.updated",
+          "default": "customer.updated",
+          "title": "Type",
+          "type": "string"
+        },
+        "customer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CustomerContext"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "CustomerUpdated",
+      "type": "object"
+    },
+    "DemoAccount": {
+      "additionalProperties": false,
+      "properties": {
+        "email": {
+          "title": "Email",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "tier": {
+          "title": "Tier",
+          "type": "string"
+        },
+        "pin_hint": {
+          "title": "Pin Hint",
+          "type": "string"
+        },
+        "scenario": {
+          "title": "Scenario",
+          "type": "string"
+        }
+      },
+      "required": [
+        "email",
+        "name",
+        "tier",
+        "pin_hint",
+        "scenario"
+      ],
+      "title": "DemoAccount",
+      "type": "object"
+    },
+    "DisplayMessage": {
+      "additionalProperties": false,
+      "description": "User-facing transcript entry. Chat and voice turns share one transcript.",
+      "properties": {
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "role": {
+          "enum": [
+            "user",
+            "assistant"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "channel": {
+          "$ref": "#/$defs/Channel"
+        },
+        "turn_id": {
+          "title": "Turn Id",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "interrupted": {
+          "default": false,
+          "title": "Interrupted",
+          "type": "boolean"
+        },
+        "citations": {
+          "items": {
+            "$ref": "#/$defs/Citation"
+          },
+          "title": "Citations",
+          "type": "array"
+        }
+      },
+      "required": [
+        "id",
+        "role",
+        "text",
+        "channel",
+        "turn_id",
+        "created_at"
+      ],
+      "title": "DisplayMessage",
+      "type": "object"
+    },
+    "ErrorEvent": {
+      "additionalProperties": false,
+      "description": "The request could not be processed at all (bad input, session busy, internal error).",
+      "properties": {
+        "seq": {
+          "default": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "default": 0.0,
+          "title": "Ts",
+          "type": "number"
+        },
+        "turn_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn Id"
+        },
+        "type": {
+          "const": "error",
+          "default": "error",
+          "title": "Type",
+          "type": "string"
+        },
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "retryable": {
+          "default": false,
+          "title": "Retryable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "ErrorEvent",
+      "type": "object"
+    },
+    "EscalationEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "default": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "default": 0.0,
+          "title": "Ts",
+          "type": "number"
+        },
+        "turn_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn Id"
+        },
+        "type": {
+          "const": "escalation",
+          "default": "escalation",
+          "title": "Type",
+          "type": "string"
+        },
+        "ticket": {
+          "$ref": "#/$defs/Ticket"
+        }
+      },
+      "required": [
+        "ticket"
+      ],
+      "title": "EscalationEvent",
+      "type": "object"
+    },
+    "FallbackEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "default": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "default": 0.0,
+          "title": "Ts",
+          "type": "number"
+        },
+        "turn_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn Id"
+        },
+        "type": {
+          "const": "fallback",
+          "default": "fallback",
+          "title": "Type",
+          "type": "string"
+        },
+        "record": {
+          "$ref": "#/$defs/FallbackRecord"
+        }
+      },
+      "required": [
+        "record"
+      ],
+      "title": "FallbackEvent",
+      "type": "object"
+    },
+    "FallbackRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "reason": {
+          "enum": [
+            "timeout",
+            "rate_limit",
+            "overloaded",
+            "server_error",
+            "connection",
+            "refusal",
+            "truncated",
+            "circuit_open",
+            "tool_failure",
+            "retrieval_down"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "from_target": {
+          "title": "From Target",
+          "type": "string"
+        },
+        "to_target": {
+          "title": "To Target",
+          "type": "string"
+        },
+        "user_notice": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "User Notice"
+        }
+      },
+      "required": [
+        "reason",
+        "from_target",
+        "to_target"
+      ],
+      "title": "FallbackRecord",
+      "type": "object"
+    },
+    "GuardrailEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "default": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "default": 0.0,
+          "title": "Ts",
+          "type": "number"
+        },
+        "turn_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn Id"
+        },
+        "type": {
+          "const": "guardrail",
+          "default": "guardrail",
+          "title": "Type",
+          "type": "string"
+        },
+        "record": {
+          "$ref": "#/$defs/GuardrailRecord"
+        }
+      },
+      "required": [
+        "record"
+      ],
+      "title": "GuardrailEvent",
+      "type": "object"
+    },
+    "GuardrailRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "out_of_scope",
+            "low_confidence",
+            "ungrounded",
+            "prompt_injection",
+            "unsafe"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "outcome": {
+          "enum": [
+            "declined",
+            "escalated",
+            "regenerated",
+            "flagged"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "detail": {
+          "title": "Detail",
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "outcome",
+        "detail"
+      ],
+      "title": "GuardrailRecord",
+      "type": "object"
+    },
+    "HealthCheck": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "ok",
+            "degraded",
+            "down"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
+        }
+      },
+      "required": [
+        "status"
+      ],
+      "title": "HealthCheck",
+      "type": "object"
+    },
+    "HealthResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "ok",
+            "degraded",
+            "down"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "version": {
+          "title": "Version",
+          "type": "string"
+        },
+        "checks": {
+          "additionalProperties": {
+            "$ref": "#/$defs/HealthCheck"
+          },
+          "title": "Checks",
+          "type": "object"
+        }
+      },
+      "required": [
+        "status",
+        "version"
+      ],
+      "title": "HealthResponse",
+      "type": "object"
+    },
+    "Heartbeat": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "default": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "default": 0.0,
+          "title": "Ts",
+          "type": "number"
+        },
+        "turn_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn Id"
+        },
+        "type": {
+          "const": "heartbeat",
+          "default": "heartbeat",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "Heartbeat",
+      "type": "object"
+    },
+    "InterruptRequest": {
+      "additionalProperties": false,
+      "description": "POST /api/sessions/{id}/interrupt.",
+      "properties": {
+        "turn_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn Id"
+        },
+        "heard_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Heard Text"
+        }
+      },
+      "title": "InterruptRequest",
+      "type": "object"
+    },
+    "InterruptResponse": {
+      "additionalProperties": false,
+      "properties": {
+        "interrupted": {
+          "title": "Interrupted",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "interrupted"
+      ],
+      "title": "InterruptResponse",
+      "type": "object"
+    },
+    "LLMCallEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "default": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "default": 0.0,
+          "title": "Ts",
+          "type": "number"
+        },
+        "turn_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn Id"
+        },
+        "type": {
+          "const": "llm.call",
+          "default": "llm.call",
+          "title": "Type",
+          "type": "string"
+        },
+        "record": {
+          "$ref": "#/$defs/LLMCallRecord"
+        }
+      },
+      "required": [
+        "record"
+      ],
+      "title": "LLMCallEvent",
+      "type": "object"
+    },
+    "LLMCallRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "call_id": {
+          "title": "Call Id",
+          "type": "string"
+        },
+        "purpose": {
+          "title": "Purpose",
+          "type": "string"
+        },
+        "provider": {
+          "title": "Provider",
+          "type": "string"
+        },
+        "model": {
+          "title": "Model",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "error"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "attempts": {
+          "default": 1,
+          "title": "Attempts",
+          "type": "integer"
+        },
+        "ttft_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ttft Ms"
+        },
+        "latency_ms": {
+          "default": 0.0,
+          "title": "Latency Ms",
+          "type": "number"
+        },
+        "usage": {
+          "$ref": "#/$defs/Usage"
+        },
+        "cost_usd": {
+          "default": 0.0,
+          "title": "Cost Usd",
+          "type": "number"
+        },
+        "stop_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stop Reason"
+        },
+        "error_kind": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Error Kind"
+        },
+        "fallback_from": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fallback From"
+        },
+        "start_ms": {
+          "default": 0.0,
+          "title": "Start Ms",
+          "type": "number"
+        }
+      },
+      "required": [
+        "call_id",
+        "purpose",
+        "provider",
+        "model",
+        "status"
+      ],
+      "title": "LLMCallRecord",
+      "type": "object"
+    },
+    "Message": {
+      "additionalProperties": false,
+      "description": "Model-facing conversation message. Provider adapters translate to and from this shape.",
+      "properties": {
+        "role": {
+          "enum": [
+            "user",
+            "assistant"
+          ],
+          "title": "Role",
+          "type": "string"
+        },
+        "content": {
+          "items": {
+            "discriminator": {
+              "mapping": {
+                "opaque": "#/$defs/OpaqueBlock",
+                "text": "#/$defs/TextBlock",
+                "tool_result": "#/$defs/ToolResultBlock",
+                "tool_use": "#/$defs/ToolUseBlock"
+              },
+              "propertyName": "type"
+            },
+            "oneOf": [
+              {
+                "$ref": "#/$defs/TextBlock"
+              },
+              {
+                "$ref": "#/$defs/ToolUseBlock"
+              },
+              {
+                "$ref": "#/$defs/ToolResultBlock"
+              },
+              {
+                "$ref": "#/$defs/OpaqueBlock"
+              }
+            ]
+          },
+          "title": "Content",
+          "type": "array"
+        }
+      },
+      "required": [
+        "role",
+        "content"
+      ],
+      "title": "Message",
+      "type": "object"
+    },
+    "MessageCompleted": {
+      "additionalProperties": false,
+      "description": "Exactly one per turn. Carries the final text, even for canned or fallback replies.",
+      "properties": {
+        "seq": {
+          "default": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "default": 0.0,
+          "title": "Ts",
+          "type": "number"
+        },
+        "turn_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn Id"
+        },
+        "type": {
+          "const": "message.completed",
+          "default": "message.completed",
+          "title": "Type",
+          "type": "string"
+        },
+        "message": {
+          "$ref": "#/$defs/DisplayMessage"
+        }
+      },
+      "required": [
+        "message"
+      ],
+      "title": "MessageCompleted",
+      "type": "object"
+    },
+    "MessageDelta": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "default": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "default": 0.0,
+          "title": "Ts",
+          "type": "number"
+        },
+        "turn_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn Id"
+        },
+        "type": {
+          "const": "message.delta",
+          "default": "message.delta",
+          "title": "Type",
+          "type": "string"
+        },
+        "message_id": {
+          "title": "Message Id",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "reset": {
+          "default": false,
+          "title": "Reset",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "message_id",
+        "text"
+      ],
+      "title": "MessageDelta",
+      "type": "object"
+    },
+    "OpaqueBlock": {
+      "additionalProperties": false,
+      "description": "Provider-specific block (for example reasoning state).\n\nIt must be replayed verbatim to the provider that produced it and dropped for any other.",
+      "properties": {
+        "type": {
+          "const": "opaque",
+          "default": "opaque",
+          "title": "Type",
+          "type": "string"
+        },
+        "provider": {
+          "title": "Provider",
+          "type": "string"
+        },
+        "data": {
+          "additionalProperties": true,
+          "title": "Data",
+          "type": "object"
+        }
+      },
+      "required": [
+        "provider",
+        "data"
+      ],
+      "title": "OpaqueBlock",
+      "type": "object"
+    },
+    "PendingAction": {
+      "additionalProperties": false,
+      "description": "A side-effectful action the agent proposed and the customer has not confirmed yet.",
+      "properties": {
+        "action_id": {
+          "title": "Action Id",
+          "type": "string"
+        },
+        "action": {
+          "title": "Action",
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": true,
+          "title": "Params",
+          "type": "object"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "proposed_turn": {
+          "title": "Proposed Turn",
+          "type": "integer"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "expires_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Expires At"
+        }
+      },
+      "required": [
+        "action_id",
+        "action",
+        "summary",
+        "proposed_turn",
+        "created_at"
+      ],
+      "title": "PendingAction",
+      "type": "object"
+    },
+    "PromptTrace": {
+      "additionalProperties": false,
+      "description": "What the agent model saw on its final call of the turn. PII-redacted.",
+      "properties": {
+        "system": {
+          "title": "System",
+          "type": "string"
+        },
+        "context": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Context"
+        },
+        "messages": {
+          "items": {
+            "$ref": "#/$defs/Message"
+          },
+          "title": "Messages",
+          "type": "array"
+        },
+        "tools": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Tools",
+          "type": "array"
+        }
+      },
+      "required": [
+        "system"
+      ],
+      "title": "PromptTrace",
+      "type": "object"
+    },
+    "RagInfo": {
+      "additionalProperties": false,
+      "properties": {
+        "strategy": {
+          "title": "Strategy",
+          "type": "string"
+        },
+        "embedding_model": {
+          "title": "Embedding Model",
+          "type": "string"
+        },
+        "top_k": {
+          "title": "Top K",
+          "type": "integer"
+        },
+        "high_threshold": {
+          "title": "High Threshold",
+          "type": "number"
+        },
+        "low_threshold": {
+          "title": "Low Threshold",
+          "type": "number"
+        },
+        "documents": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Documents"
+        },
+        "chunks": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Chunks"
+        }
+      },
+      "required": [
+        "strategy",
+        "embedding_model",
+        "top_k",
+        "high_threshold",
+        "low_threshold"
+      ],
+      "title": "RagInfo",
+      "type": "object"
+    },
+    "RetrievalEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "default": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "default": 0.0,
+          "title": "Ts",
+          "type": "number"
+        },
+        "turn_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn Id"
+        },
+        "type": {
+          "const": "retrieval",
+          "default": "retrieval",
+          "title": "Type",
+          "type": "string"
+        },
+        "result": {
+          "$ref": "#/$defs/RetrievalResult"
+        }
+      },
+      "required": [
+        "result"
+      ],
+      "title": "RetrievalEvent",
+      "type": "object"
+    },
+    "RetrievalResult": {
+      "additionalProperties": false,
+      "properties": {
+        "query": {
+          "title": "Query",
+          "type": "string"
+        },
+        "tier_filter": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tier Filter"
+        },
+        "strategy": {
+          "title": "Strategy",
+          "type": "string"
+        },
+        "hits": {
+          "items": {
+            "$ref": "#/$defs/RetrievedChunk"
+          },
+          "title": "Hits",
+          "type": "array"
+        },
+        "confidence": {
+          "$ref": "#/$defs/Confidence"
+        },
+        "latency_ms": {
+          "default": 0.0,
+          "title": "Latency Ms",
+          "type": "number"
+        }
+      },
+      "required": [
+        "query",
+        "strategy",
+        "confidence"
+      ],
+      "title": "RetrievalResult",
+      "type": "object"
+    },
+    "RetrievedChunk": {
+      "additionalProperties": false,
+      "properties": {
+        "chunk_id": {
+          "title": "Chunk Id",
+          "type": "string"
+        },
+        "doc_id": {
+          "title": "Doc Id",
+          "type": "string"
+        },
+        "title": {
+          "title": "Title",
+          "type": "string"
+        },
+        "section": {
+          "title": "Section",
+          "type": "string"
+        },
+        "tier": {
+          "title": "Tier",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "rank": {
+          "title": "Rank",
+          "type": "integer"
+        },
+        "score": {
+          "title": "Score",
+          "type": "number"
+        },
+        "dense_score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Dense Score"
+        },
+        "sparse_score": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sparse Score"
+        }
+      },
+      "required": [
+        "chunk_id",
+        "doc_id",
+        "title",
+        "section",
+        "tier",
+        "text",
+        "rank",
+        "score"
+      ],
+      "title": "RetrievedChunk",
+      "type": "object"
+    },
+    "SessionEvent": {
+      "additionalProperties": false,
+      "description": "First event of every stream.",
+      "properties": {
+        "seq": {
+          "default": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "default": 0.0,
+          "title": "Ts",
+          "type": "number"
+        },
+        "turn_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn Id"
+        },
+        "type": {
+          "const": "session",
+          "default": "session",
+          "title": "Type",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "channel": {
+          "$ref": "#/$defs/Channel"
+        },
+        "customer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CustomerContext"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "resumed": {
+          "default": false,
+          "title": "Resumed",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "session_id",
+        "channel"
+      ],
+      "title": "SessionEvent",
+      "type": "object"
+    },
+    "SessionSnapshot": {
+      "additionalProperties": false,
+      "description": "GET /api/sessions/{id}. Enough to restore the UI after a reload.",
+      "properties": {
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        },
+        "updated_at": {
+          "format": "date-time",
+          "title": "Updated At",
+          "type": "string"
+        },
+        "customer": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CustomerContext"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "transcript": {
+          "items": {
+            "$ref": "#/$defs/DisplayMessage"
+          },
+          "title": "Transcript",
+          "type": "array"
+        },
+        "pending_action": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PendingAction"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "tickets": {
+          "items": {
+            "$ref": "#/$defs/Ticket"
+          },
+          "title": "Tickets",
+          "type": "array"
+        },
+        "turn_count": {
+          "default": 0,
+          "title": "Turn Count",
+          "type": "integer"
+        },
+        "chaos": {
+          "$ref": "#/$defs/ChaosFlags"
+        },
+        "totals": {
+          "$ref": "#/$defs/SessionTotals"
+        }
+      },
+      "required": [
+        "session_id",
+        "created_at",
+        "updated_at"
+      ],
+      "title": "SessionSnapshot",
+      "type": "object"
+    },
+    "SessionTotals": {
+      "additionalProperties": false,
+      "properties": {
+        "turns": {
+          "default": 0,
+          "title": "Turns",
+          "type": "integer"
+        },
+        "llm_calls": {
+          "default": 0,
+          "title": "Llm Calls",
+          "type": "integer"
+        },
+        "tool_calls": {
+          "default": 0,
+          "title": "Tool Calls",
+          "type": "integer"
+        },
+        "input_tokens": {
+          "default": 0,
+          "title": "Input Tokens",
+          "type": "integer"
+        },
+        "output_tokens": {
+          "default": 0,
+          "title": "Output Tokens",
+          "type": "integer"
+        },
+        "cache_read_tokens": {
+          "default": 0,
+          "title": "Cache Read Tokens",
+          "type": "integer"
+        },
+        "cache_write_tokens": {
+          "default": 0,
+          "title": "Cache Write Tokens",
+          "type": "integer"
+        },
+        "cost_usd": {
+          "default": 0.0,
+          "title": "Cost Usd",
+          "type": "number"
+        },
+        "total_latency_ms": {
+          "default": 0.0,
+          "title": "Total Latency Ms",
+          "type": "number"
+        }
+      },
+      "title": "SessionTotals",
+      "type": "object"
+    },
+    "Span": {
+      "additionalProperties": false,
+      "properties": {
+        "span_id": {
+          "title": "Span Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "intake",
+            "intent",
+            "retrieval",
+            "gate",
+            "reasoning",
+            "tool",
+            "verification",
+            "finalize",
+            "fallback"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "running",
+            "done",
+            "error",
+            "skipped"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "start_ms": {
+          "title": "Start Ms",
+          "type": "number"
+        },
+        "latency_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Latency Ms"
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
+        }
+      },
+      "required": [
+        "span_id",
+        "kind",
+        "label",
+        "status",
+        "start_ms"
+      ],
+      "title": "Span",
+      "type": "object"
+    },
+    "StepEvent": {
+      "additionalProperties": false,
+      "description": "Live status of one pipeline step. Re-emitted with the same step_id as it progresses.",
+      "properties": {
+        "seq": {
+          "default": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "default": 0.0,
+          "title": "Ts",
+          "type": "number"
+        },
+        "turn_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn Id"
+        },
+        "type": {
+          "const": "step",
+          "default": "step",
+          "title": "Type",
+          "type": "string"
+        },
+        "step_id": {
+          "title": "Step Id",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "intake",
+            "intent",
+            "retrieval",
+            "gate",
+            "reasoning",
+            "tool",
+            "verification",
+            "finalize",
+            "fallback"
+          ],
+          "title": "Kind",
+          "type": "string"
+        },
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "running",
+            "done",
+            "error",
+            "skipped"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "detail": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Detail"
+        },
+        "latency_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Latency Ms"
+        }
+      },
+      "required": [
+        "step_id",
+        "kind",
+        "label",
+        "status"
+      ],
+      "title": "StepEvent",
+      "type": "object"
+    },
+    "TextBlock": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "text",
+          "default": "text",
+          "title": "Type",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "TextBlock",
+      "type": "object"
+    },
+    "Ticket": {
+      "additionalProperties": false,
+      "properties": {
+        "ticket_id": {
+          "title": "Ticket Id",
+          "type": "string"
+        },
+        "reason": {
+          "title": "Reason",
+          "type": "string"
+        },
+        "summary": {
+          "title": "Summary",
+          "type": "string"
+        },
+        "priority": {
+          "default": "normal",
+          "enum": [
+            "low",
+            "normal",
+            "high",
+            "urgent"
+          ],
+          "title": "Priority",
+          "type": "string"
+        },
+        "queue": {
+          "default": "tier2",
+          "title": "Queue",
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "title": "Created At",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ticket_id",
+        "reason",
+        "summary",
+        "created_at"
+      ],
+      "title": "Ticket",
+      "type": "object"
+    },
+    "Tier": {
+      "enum": [
+        "free",
+        "pro",
+        "enterprise"
+      ],
+      "title": "Tier",
+      "type": "string"
+    },
+    "ToolCallRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "call_id": {
+          "title": "Call Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "input": {
+          "additionalProperties": true,
+          "title": "Input",
+          "type": "object"
+        },
+        "status": {
+          "enum": [
+            "ok",
+            "error",
+            "denied",
+            "needs_confirmation"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "output": {
+          "anyOf": [
+            {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/ToolError"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "attempts": {
+          "default": 1,
+          "title": "Attempts",
+          "type": "integer"
+        },
+        "latency_ms": {
+          "default": 0.0,
+          "title": "Latency Ms",
+          "type": "number"
+        },
+        "start_ms": {
+          "default": 0.0,
+          "title": "Start Ms",
+          "type": "number"
+        }
+      },
+      "required": [
+        "call_id",
+        "name",
+        "status"
+      ],
+      "title": "ToolCallRecord",
+      "type": "object"
+    },
+    "ToolError": {
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "title": "Code",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "retryable": {
+          "default": false,
+          "title": "Retryable",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ],
+      "title": "ToolError",
+      "type": "object"
+    },
+    "ToolFinished": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "default": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "default": 0.0,
+          "title": "Ts",
+          "type": "number"
+        },
+        "turn_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn Id"
+        },
+        "type": {
+          "const": "tool.finished",
+          "default": "tool.finished",
+          "title": "Type",
+          "type": "string"
+        },
+        "record": {
+          "$ref": "#/$defs/ToolCallRecord"
+        }
+      },
+      "required": [
+        "record"
+      ],
+      "title": "ToolFinished",
+      "type": "object"
+    },
+    "ToolProgress": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "default": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "default": 0.0,
+          "title": "Ts",
+          "type": "number"
+        },
+        "turn_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn Id"
+        },
+        "type": {
+          "const": "tool.progress",
+          "default": "tool.progress",
+          "title": "Type",
+          "type": "string"
+        },
+        "call_id": {
+          "title": "Call Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "message": {
+          "title": "Message",
+          "type": "string"
+        },
+        "pct": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Pct"
+        }
+      },
+      "required": [
+        "call_id",
+        "name",
+        "message"
+      ],
+      "title": "ToolProgress",
+      "type": "object"
+    },
+    "ToolResultBlock": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "tool_result",
+          "default": "tool_result",
+          "title": "Type",
+          "type": "string"
+        },
+        "tool_use_id": {
+          "title": "Tool Use Id",
+          "type": "string"
+        },
+        "content": {
+          "title": "Content",
+          "type": "string"
+        },
+        "is_error": {
+          "default": false,
+          "title": "Is Error",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "tool_use_id",
+        "content"
+      ],
+      "title": "ToolResultBlock",
+      "type": "object"
+    },
+    "ToolStarted": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "default": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "default": 0.0,
+          "title": "Ts",
+          "type": "number"
+        },
+        "turn_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn Id"
+        },
+        "type": {
+          "const": "tool.started",
+          "default": "tool.started",
+          "title": "Type",
+          "type": "string"
+        },
+        "call_id": {
+          "title": "Call Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "input": {
+          "additionalProperties": true,
+          "title": "Input",
+          "type": "object"
+        },
+        "attempt": {
+          "default": 1,
+          "title": "Attempt",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "call_id",
+        "name"
+      ],
+      "title": "ToolStarted",
+      "type": "object"
+    },
+    "ToolUseBlock": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "tool_use",
+          "default": "tool_use",
+          "title": "Type",
+          "type": "string"
+        },
+        "id": {
+          "title": "Id",
+          "type": "string"
+        },
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "input": {
+          "additionalProperties": true,
+          "title": "Input",
+          "type": "object"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ],
+      "title": "ToolUseBlock",
+      "type": "object"
+    },
+    "Trace": {
+      "additionalProperties": false,
+      "description": "Everything the observability drawer shows for one turn.",
+      "properties": {
+        "turn_id": {
+          "title": "Turn Id",
+          "type": "string"
+        },
+        "session_id": {
+          "title": "Session Id",
+          "type": "string"
+        },
+        "channel": {
+          "$ref": "#/$defs/Channel"
+        },
+        "status": {
+          "enum": [
+            "completed",
+            "interrupted",
+            "failed",
+            "escalated",
+            "declined"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "started_at": {
+          "format": "date-time",
+          "title": "Started At",
+          "type": "string"
+        },
+        "ended_at": {
+          "anyOf": [
+            {
+              "format": "date-time",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ended At"
+        },
+        "user_text": {
+          "title": "User Text",
+          "type": "string"
+        },
+        "assistant_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Assistant Text"
+        },
+        "intent": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Intent"
+        },
+        "spans": {
+          "items": {
+            "$ref": "#/$defs/Span"
+          },
+          "title": "Spans",
+          "type": "array"
+        },
+        "llm_calls": {
+          "items": {
+            "$ref": "#/$defs/LLMCallRecord"
+          },
+          "title": "Llm Calls",
+          "type": "array"
+        },
+        "tool_calls": {
+          "items": {
+            "$ref": "#/$defs/ToolCallRecord"
+          },
+          "title": "Tool Calls",
+          "type": "array"
+        },
+        "retrieval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/RetrievalResult"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "verification": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/VerificationRecord"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "guardrails": {
+          "items": {
+            "$ref": "#/$defs/GuardrailRecord"
+          },
+          "title": "Guardrails",
+          "type": "array"
+        },
+        "fallbacks": {
+          "items": {
+            "$ref": "#/$defs/FallbackRecord"
+          },
+          "title": "Fallbacks",
+          "type": "array"
+        },
+        "prompt": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/PromptTrace"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "totals": {
+          "$ref": "#/$defs/TurnTotals"
+        }
+      },
+      "required": [
+        "turn_id",
+        "session_id",
+        "channel",
+        "status",
+        "started_at",
+        "user_text"
+      ],
+      "title": "Trace",
+      "type": "object"
+    },
+    "TraceEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "default": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "default": 0.0,
+          "title": "Ts",
+          "type": "number"
+        },
+        "turn_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn Id"
+        },
+        "type": {
+          "const": "trace",
+          "default": "trace",
+          "title": "Type",
+          "type": "string"
+        },
+        "trace": {
+          "$ref": "#/$defs/Trace"
+        }
+      },
+      "required": [
+        "trace"
+      ],
+      "title": "TraceEvent",
+      "type": "object"
+    },
+    "TranscriptEvent": {
+      "additionalProperties": false,
+      "description": "Live speech to text result for the customer's speech (server engine only).",
+      "properties": {
+        "seq": {
+          "default": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "default": 0.0,
+          "title": "Ts",
+          "type": "number"
+        },
+        "turn_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn Id"
+        },
+        "type": {
+          "const": "transcript",
+          "default": "transcript",
+          "title": "Type",
+          "type": "string"
+        },
+        "utterance_id": {
+          "title": "Utterance Id",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "final": {
+          "title": "Final",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "utterance_id",
+        "text",
+        "final"
+      ],
+      "title": "TranscriptEvent",
+      "type": "object"
+    },
+    "TtsAudioEnd": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "default": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "default": 0.0,
+          "title": "Ts",
+          "type": "number"
+        },
+        "turn_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn Id"
+        },
+        "type": {
+          "const": "tts.audio.end",
+          "default": "tts.audio.end",
+          "title": "Type",
+          "type": "string"
+        },
+        "utterance_id": {
+          "title": "Utterance Id",
+          "type": "string"
+        },
+        "cancelled": {
+          "default": false,
+          "title": "Cancelled",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "utterance_id"
+      ],
+      "title": "TtsAudioEnd",
+      "type": "object"
+    },
+    "TtsAudioStart": {
+      "additionalProperties": false,
+      "description": "Binary frames that follow, until tts.audio.end, are PCM16 audio for this utterance.",
+      "properties": {
+        "seq": {
+          "default": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "default": 0.0,
+          "title": "Ts",
+          "type": "number"
+        },
+        "turn_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn Id"
+        },
+        "type": {
+          "const": "tts.audio.start",
+          "default": "tts.audio.start",
+          "title": "Type",
+          "type": "string"
+        },
+        "utterance_id": {
+          "title": "Utterance Id",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "sample_rate": {
+          "title": "Sample Rate",
+          "type": "integer"
+        }
+      },
+      "required": [
+        "utterance_id",
+        "text",
+        "sample_rate"
+      ],
+      "title": "TtsAudioStart",
+      "type": "object"
+    },
+    "TurnCompleted": {
+      "additionalProperties": false,
+      "description": "Always the last event of a turn, emitted exactly once, also on failure or interruption.",
+      "properties": {
+        "seq": {
+          "default": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "default": 0.0,
+          "title": "Ts",
+          "type": "number"
+        },
+        "turn_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn Id"
+        },
+        "type": {
+          "const": "turn.completed",
+          "default": "turn.completed",
+          "title": "Type",
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "completed",
+            "interrupted",
+            "failed",
+            "escalated",
+            "declined"
+          ],
+          "title": "Status",
+          "type": "string"
+        },
+        "totals": {
+          "$ref": "#/$defs/TurnTotals"
+        }
+      },
+      "required": [
+        "status",
+        "totals"
+      ],
+      "title": "TurnCompleted",
+      "type": "object"
+    },
+    "TurnStarted": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "default": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "default": 0.0,
+          "title": "Ts",
+          "type": "number"
+        },
+        "turn_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn Id"
+        },
+        "type": {
+          "const": "turn.started",
+          "default": "turn.started",
+          "title": "Type",
+          "type": "string"
+        },
+        "channel": {
+          "$ref": "#/$defs/Channel"
+        },
+        "user_message": {
+          "$ref": "#/$defs/DisplayMessage"
+        }
+      },
+      "required": [
+        "channel",
+        "user_message"
+      ],
+      "title": "TurnStarted",
+      "type": "object"
+    },
+    "TurnTotals": {
+      "additionalProperties": false,
+      "properties": {
+        "latency_ms": {
+          "default": 0.0,
+          "title": "Latency Ms",
+          "type": "number"
+        },
+        "ttft_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Ttft Ms"
+        },
+        "input_tokens": {
+          "default": 0,
+          "title": "Input Tokens",
+          "type": "integer"
+        },
+        "output_tokens": {
+          "default": 0,
+          "title": "Output Tokens",
+          "type": "integer"
+        },
+        "cache_read_tokens": {
+          "default": 0,
+          "title": "Cache Read Tokens",
+          "type": "integer"
+        },
+        "cache_write_tokens": {
+          "default": 0,
+          "title": "Cache Write Tokens",
+          "type": "integer"
+        },
+        "cost_usd": {
+          "default": 0.0,
+          "title": "Cost Usd",
+          "type": "number"
+        },
+        "llm_calls": {
+          "default": 0,
+          "title": "Llm Calls",
+          "type": "integer"
+        },
+        "tool_calls": {
+          "default": 0,
+          "title": "Tool Calls",
+          "type": "integer"
+        }
+      },
+      "title": "TurnTotals",
+      "type": "object"
+    },
+    "Usage": {
+      "additionalProperties": false,
+      "properties": {
+        "input_tokens": {
+          "default": 0,
+          "title": "Input Tokens",
+          "type": "integer"
+        },
+        "output_tokens": {
+          "default": 0,
+          "title": "Output Tokens",
+          "type": "integer"
+        },
+        "cache_read_tokens": {
+          "default": 0,
+          "title": "Cache Read Tokens",
+          "type": "integer"
+        },
+        "cache_write_tokens": {
+          "default": 0,
+          "title": "Cache Write Tokens",
+          "type": "integer"
+        }
+      },
+      "title": "Usage",
+      "type": "object"
+    },
+    "VerificationEvent": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "default": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "default": 0.0,
+          "title": "Ts",
+          "type": "number"
+        },
+        "turn_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn Id"
+        },
+        "type": {
+          "const": "verification",
+          "default": "verification",
+          "title": "Type",
+          "type": "string"
+        },
+        "record": {
+          "$ref": "#/$defs/VerificationRecord"
+        }
+      },
+      "required": [
+        "record"
+      ],
+      "title": "VerificationEvent",
+      "type": "object"
+    },
+    "VerificationLevel": {
+      "enum": [
+        "none",
+        "email",
+        "pin"
+      ],
+      "title": "VerificationLevel",
+      "type": "string"
+    },
+    "VerificationRecord": {
+      "additionalProperties": false,
+      "properties": {
+        "verdict": {
+          "enum": [
+            "grounded",
+            "ungrounded",
+            "skipped",
+            "error"
+          ],
+          "title": "Verdict",
+          "type": "string"
+        },
+        "unsupported_claims": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Unsupported Claims",
+          "type": "array"
+        },
+        "outcome": {
+          "default": "none",
+          "enum": [
+            "none",
+            "regenerated",
+            "escalated"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "latency_ms": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Latency Ms"
+        }
+      },
+      "required": [
+        "verdict"
+      ],
+      "title": "VerificationRecord",
+      "type": "object"
+    },
+    "VoiceCapabilities": {
+      "additionalProperties": false,
+      "properties": {
+        "browser": {
+          "default": true,
+          "title": "Browser",
+          "type": "boolean"
+        },
+        "server": {
+          "default": false,
+          "title": "Server",
+          "type": "boolean"
+        },
+        "stt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stt"
+        },
+        "tts": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tts"
+        },
+        "input_sample_rate": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Input Sample Rate"
+        },
+        "output_sample_rate": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output Sample Rate"
+        }
+      },
+      "title": "VoiceCapabilities",
+      "type": "object"
+    },
+    "VoiceHello": {
+      "additionalProperties": false,
+      "description": "First client frame on the voice WebSocket.",
+      "properties": {
+        "type": {
+          "const": "hello",
+          "default": "hello",
+          "title": "Type",
+          "type": "string"
+        },
+        "session_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Session Id"
+        },
+        "engine": {
+          "default": "browser",
+          "enum": [
+            "browser",
+            "server"
+          ],
+          "title": "Engine",
+          "type": "string"
+        },
+        "sample_rate": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sample Rate"
+        }
+      },
+      "title": "VoiceHello",
+      "type": "object"
+    },
+    "VoiceInterrupt": {
+      "additionalProperties": false,
+      "description": "Barge-in or stop. heard_text is what was actually spoken before the customer cut in.",
+      "properties": {
+        "type": {
+          "const": "interrupt",
+          "default": "interrupt",
+          "title": "Type",
+          "type": "string"
+        },
+        "reason": {
+          "default": "barge_in",
+          "enum": [
+            "barge_in",
+            "user_stop"
+          ],
+          "title": "Reason",
+          "type": "string"
+        },
+        "heard_text": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Heard Text"
+        }
+      },
+      "title": "VoiceInterrupt",
+      "type": "object"
+    },
+    "VoicePing": {
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "ping",
+          "default": "ping",
+          "title": "Type",
+          "type": "string"
+        }
+      },
+      "title": "VoicePing",
+      "type": "object"
+    },
+    "VoiceReady": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "default": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "default": 0.0,
+          "title": "Ts",
+          "type": "number"
+        },
+        "turn_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn Id"
+        },
+        "type": {
+          "const": "voice.ready",
+          "default": "voice.ready",
+          "title": "Type",
+          "type": "string"
+        },
+        "engine": {
+          "enum": [
+            "browser",
+            "server"
+          ],
+          "title": "Engine",
+          "type": "string"
+        },
+        "stt": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Stt"
+        },
+        "tts": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Tts"
+        },
+        "input_sample_rate": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Input Sample Rate"
+        },
+        "output_sample_rate": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Output Sample Rate"
+        }
+      },
+      "required": [
+        "engine"
+      ],
+      "title": "VoiceReady",
+      "type": "object"
+    },
+    "VoiceState": {
+      "additionalProperties": false,
+      "properties": {
+        "seq": {
+          "default": 0,
+          "title": "Seq",
+          "type": "integer"
+        },
+        "ts": {
+          "default": 0.0,
+          "title": "Ts",
+          "type": "number"
+        },
+        "turn_id": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Turn Id"
+        },
+        "type": {
+          "const": "voice.state",
+          "default": "voice.state",
+          "title": "Type",
+          "type": "string"
+        },
+        "state": {
+          "enum": [
+            "idle",
+            "listening",
+            "thinking",
+            "speaking"
+          ],
+          "title": "State",
+          "type": "string"
+        }
+      },
+      "required": [
+        "state"
+      ],
+      "title": "VoiceState",
+      "type": "object"
+    },
+    "VoiceUserTranscript": {
+      "additionalProperties": false,
+      "description": "Browser engine: speech recognised on the device. A final transcript starts a turn.",
+      "properties": {
+        "type": {
+          "const": "user.transcript",
+          "default": "user.transcript",
+          "title": "Type",
+          "type": "string"
+        },
+        "text": {
+          "title": "Text",
+          "type": "string"
+        },
+        "final": {
+          "default": true,
+          "title": "Final",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "text"
+      ],
+      "title": "VoiceUserTranscript",
+      "type": "object"
+    }
+  }
+}
