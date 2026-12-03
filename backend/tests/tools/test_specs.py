@@ -157,3 +157,25 @@ def test_callers_get_copies_they_may_reshape(h: Harness) -> None:
     assert h.registry.specs(h.session) == list(TOOL_SPECS)
     assert "email" in TOOL_SPECS[0].input_schema["properties"]
     assert "strict" not in TOOL_SPECS[0].input_schema
+
+
+@pytest.mark.parametrize(
+    ("tool", "field"),
+    [
+        ("verify_identity", "email"),
+        ("get_subscription", "customer_id"),
+        ("search_tier_docs", "query"),
+        ("escalate_to_human", "reason"),
+        ("escalate_to_human", "summary"),
+    ],
+)
+def test_schema_advertises_the_length_limits_pydantic_enforces(tool: str, field: str) -> None:
+    advertised = SPECS[tool].input_schema["properties"][field]
+    enforced = INPUT_MODELS[tool].model_json_schema()["properties"][field]
+    assert advertised.get("minLength") == enforced.get("minLength")
+    assert advertised["maxLength"] == enforced["maxLength"]
+
+
+def test_execute_action_reason_advertises_its_length_limits() -> None:
+    reason = SPECS["execute_action"].input_schema["properties"]["params"]["properties"]["reason"]
+    assert (reason["minLength"], reason["maxLength"]) == (3, 500)

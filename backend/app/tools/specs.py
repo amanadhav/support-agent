@@ -25,6 +25,8 @@ ESCALATE_TO_HUMAN = "escalate_to_human"
 
 _CUSTOMER_ID: dict[str, Any] = {
     "type": "string",
+    "minLength": 1,
+    "maxLength": 64,
     "description": "The customer_id returned by verify_identity in this conversation.",
 }
 
@@ -67,6 +69,7 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
                 "email": {
                     "type": "string",
                     "description": "Email address the customer says is on the account.",
+                    "maxLength": 254,
                 },
                 "pin_last2": {
                     "type": "string",
@@ -121,6 +124,8 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
                 "query": {
                     "type": "string",
                     "description": "What to look up, as a short standalone search query.",
+                    "minLength": 2,
+                    "maxLength": 500,
                 },
                 "tier": {
                     "type": "string",
@@ -184,6 +189,8 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
                         },
                         "reason": {
                             "type": "string",
+                            "minLength": 3,
+                            "maxLength": 500,
                             "description": (
                                 "issue_refund and cancel_subscription: the customer's "
                                 "reason in one sentence."
@@ -230,10 +237,14 @@ TOOL_SPECS: tuple[ToolSpec, ...] = (
                 "reason": {
                     "type": "string",
                     "description": "Why a human is needed, in one sentence.",
+                    "minLength": 3,
+                    "maxLength": 500,
                 },
                 "summary": {
                     "type": "string",
                     "description": "Two or three sentences of context for the human agent.",
+                    "minLength": 3,
+                    "maxLength": 4000,
                 },
                 "priority": {
                     "type": "string",
