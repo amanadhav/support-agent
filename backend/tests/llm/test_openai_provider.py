@@ -362,12 +362,12 @@ async def test_openai_dialect_request_shape() -> None:
     assert body["model"] == MODEL
     assert body["stream"] is True
     assert body["stream_options"] == {"include_usage": True}
-    # Stable prompt first, volatile context after it, so the prefix cache keeps hitting.
-    assert body["messages"][0] == {
-        "role": "system",
-        "content": "You are Nimbus Assist.\n\nCustomer: not verified",
-    }
-    assert body["messages"][1] == {"role": "user", "content": "How do refunds work?"}
+    # Stable prompt first, volatile context last, so the prefix cache keeps hitting.
+    assert body["messages"] == [
+        {"role": "system", "content": "You are Nimbus Assist."},
+        {"role": "user", "content": "How do refunds work?"},
+        {"role": "system", "content": "Customer: not verified"},
+    ]
     assert body["tools"] == [
         {
             "type": "function",
