@@ -633,3 +633,78 @@ async def test_cancel_works_without_the_registry_helper(make_harness: MakeHarnes
     (result,) = of_type(events, ActionResult)
     assert result.status == "cancelled"
     assert (await harness.session(state.session_id)).pending_action is None
+
+
+# --------------------------------------------------------------------------- non-factual replies
+
+CLARIFYING = [
+    "I can look up your current plan once you verify the email. What email is associated with it?",
+    "I can't see your account email until you verify. "
+    "I don't have enough information to identify which email is on your account.",
+]
+
+
+async def test_clarifying_questions_skip_verification(make_harness: MakeHarness) -> None:
+    for reply in CLARIFYING:
+        gateway = ScriptedGateway(
+            [answer(reply)],
+            intent=[intent("account_info")],
+            verify=[{"verdict": "ungrounded", "unsupported_claims": ["email lookup"]}],
+        )
+        harness = make_harness(gateway)
+
+        events = await harness.run("What plan am I on?")
+
+        assert assert_contract(events).message.text == reply
+        (verification,) = of_type(events, VerificationEvent)
+        assert verification.record.verdict == "skipped"
+        assert steps(events)["verify"].status == "skipped"
+        assert of_type(events, GuardrailEvent) == []
+        assert not any(e.reset for e in of_type(events, MessageDelta))
+        assert events[-1].status == "completed"
+
+
+async def test_wrong_number_on_chat_is_still_caught(make_harness: MakeHarness) -> None:
+    gateway = ScriptedGateway(
+        [answer("Refunds are available for 90 days [1]."), answer(GROUNDED)],
+        intent=[intent("policy_question")],
+        verify=[
+            {"verdict": "ungrounded", "unsupported_claims": ["90 days"]},
+            {"verdict": "grounded", "unsupported_claims": []},
+        ],
+    )
+    harness = make_harness(gateway)
+
+    events = await harness.run("How long do I have to ask for a refund?")
+
+    assert assert_contract(events).message.text == GROUNDED
+    (verification,) = of_type(events, VerificationEvent)
+    assert verification.record.outcome == "regenerated"
+
+
+async def test_voice_keeps_an_ungrounded_answer_and_never_resets(
+    make_harness: MakeHarness,
+) -> None:
+    spoken = "Pro charges can be refunded within ninety days."
+    gateway = ScriptedGateway(
+        [answer(spoken)],
+        intent=[intent("policy_question")],
+        verify=[{"verdict": "ungrounded", "unsupported_claims": ["ninety days"]}],
+    )
+    harness = make_harness(gateway)
+
+    events = await harness.run("How long do refunds take?", channel=Channel.VOICE)
+
+    completed = assert_contract(events)
+    assert not any(e.reset for e in of_type(events, MessageDelta))
+    assert completed.message.text.startswith(spoken + " A specialist will confirm")
+    assert "TCK-1001" in completed.message.text
+    (verification,) = of_type(events, VerificationEvent)
+    assert (verification.record.verdict, verification.record.outcome) == (
+        "ungrounded",
+        "escalated",
+    )
+    assert [e.record.outcome for e in of_type(events, GuardrailEvent)] == ["escalated"]
+    assert of_type(events, EscalationEvent)
+    assert len(gateway.requests) == 1  # no rewrite
+    assert events[-1].status == "escalated"

@@ -874,6 +874,12 @@ class AgentOrchestrator:
         if not turn.passages and not turn.tool_evidence:
             self._skip_verification(turn, "no passages or tool results to check against")
             return
+        if is_non_factual_reply(turn.text):
+            self._skip_verification(turn, "clarifying question or identity request")
+            return
+        if not turn.tool_evidence and not self._citations(turn, turn.text):
+            self._skip_verification(turn, "no tool was called and no passage is cited")
+            return
 
         trace = turn.trace
         turn.emit(trace.start_span("verify", "verification", "Verifying against sources"))
@@ -883,6 +889,11 @@ class AgentOrchestrator:
             self._finish_verification(turn, VerificationRecord(verdict=verdict), start)
             return
 
+        if turn.request.channel == "voice" and turn.text.strip():
+            # Speech of the first draft has already started: a reset would cut the speaker
+            # off and start over. Keep what was said and add that a specialist confirms it.
+            await self._flag_spoken_answer(turn, claims, start)
+            return
         self._guardrail(turn, "ungrounded", "regenerated", "; ".join(claims) or "unsupported")
         if await self._regenerate(turn, claims):
             second, _ = await self._judge(turn)
@@ -903,6 +914,22 @@ class AgentOrchestrator:
         ticket_id = await self._escalate(turn, "Answer needs a specialist to confirm", summary)
         turn.model_answer = False
         self._reply(turn, prompts.unverified_answer_reply(ticket_id))
+        turn.status = "escalated"
+        record = VerificationRecord(
+            verdict="ungrounded", unsupported_claims=claims, outcome="escalated"
+        )
+        self._finish_verification(turn, record, start)
+
+    async def _flag_spoken_answer(self, turn: _Turn, claims: list[str], start: float) -> None:
+        """Voice: an ungrounded answer is kept, escalated, and followed by one sentence."""
+        detail = "; ".join(claims) or "unsupported"
+        self._guardrail(turn, "ungrounded", "escalated", detail)
+        summary = (
+            f"Customer asked: {redact_text(turn.request.text)[:300]} The spoken answer had "
+            f"unsupported claims: {detail[:300]}"
+        )
+        ticket_id = await self._escalate(turn, "Answer needs a specialist to confirm", summary)
+        self._delta(turn, " " + prompts.spoken_unverified_sentence(ticket_id))
         turn.status = "escalated"
         record = VerificationRecord(
             verdict="ungrounded", unsupported_claims=claims, outcome="escalated"
@@ -1122,6 +1149,42 @@ class AgentOrchestrator:
     def _release(self, turn: _Turn) -> None:
         if self._active.get(turn.state.session_id) is turn:
             del self._active[turn.state.session_id]
+
+
+# A reply that only asks the customer something, or asks for identity details, makes no
+# claim the evidence could contradict.
+_IDENTITY_REQUEST = re.compile(
+    r"\b(?:what|which|share|provide|tell me|send|give me|need|enter)\b[^.?!]*"
+    r"\b(?:e-?mail|pin|digits)\b"
+    r"|\b(?:once|until|after|when) (?:you(?:'ve| have)?|you are|you're) "
+    r"(?:verify|share|provide|confirm|give|tell)\b",
+    re.IGNORECASE,
+)
+_SENTENCE = re.compile(r"[^.?!]+[.?!]*")
+_CONCRETE = re.compile(r"\d|\$|%")
+_SHORT_SENTENCE_WORDS = 3  # "Thanks!", "Sure, happy to help."
+
+
+def is_non_factual_reply(text: str) -> bool:
+    """True when every sentence of the reply asks something or asks for identity details.
+
+    Questions back to the customer, requests for the account email or PIN, what the agent
+    can do once the customer is verified, and short greetings or confirmations are not
+    factual claims. A reply with any concrete figure (digits, amounts, percentages) is never
+    treated as non-factual.
+    """
+    clean = _CITATION.sub("", text).strip()
+    if not clean or _CONCRETE.search(clean):
+        return False
+    asks = False
+    for sentence in (s.strip() for s in _SENTENCE.findall(clean)):
+        if not sentence:
+            continue
+        if sentence.endswith("?") or _IDENTITY_REQUEST.search(sentence):
+            asks = True
+        elif len(sentence.split()) > _SHORT_SENTENCE_WORDS:
+            return False
+    return asks
 
 
 def _fallback_reason(kind: str | None) -> FallbackReason:

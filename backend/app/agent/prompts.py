@@ -185,6 +185,10 @@ You are a strict fact checker for a customer support agent. Decide whether every
 claim in the answer about policies, prices, limits, timelines, or account data is supported \
 by the evidence (policy passages and tool results). Greetings, questions back to the \
 customer, offers to help, and statements that something is not covered need no support. \
+Statements about process, about what the agent can do, or about what is needed next (for \
+example asking for the account email or PIN, or saying what happens once the customer is \
+verified) are never unsupported claims. Flag only concrete facts (numbers, dates, amounts, \
+policy terms, account data) that contradict the evidence or are absent from it. \
 Be strict about numbers and time frames. The session facts are true. Judge only facts, \
 not whether the agent followed its process. Return verdict "grounded" or "ungrounded" and \
 list each unsupported claim briefly.\
@@ -239,6 +243,13 @@ def unverified_answer_reply(ticket_id: str | None) -> str:
         "I want to be sure you get accurate information, so a specialist will confirm the "
         f"details with you. Your ticket is {ticket_id}."
     )
+
+
+def spoken_unverified_sentence(ticket_id: str | None) -> str:
+    """Appended to a spoken answer the verifier could not confirm (voice never resets)."""
+    if ticket_id is None:
+        return "A specialist should confirm these details, so please ask me to connect you."
+    return f"A specialist will confirm these details with you. Your ticket is {ticket_id}."
 
 
 DEGRADED_NOTICE = "Our AI service is unavailable. Showing the closest policy passage instead."
