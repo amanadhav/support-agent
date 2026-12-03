@@ -148,14 +148,17 @@ async def test_spoken_policy_answers_are_not_escalated(make_harness: MakeHarness
     assert harness.tools.calls == []
 
 
-async def test_escalated_answer_is_still_verified(make_harness: MakeHarness) -> None:
+async def test_uncited_answer_is_escalated_instead_of_verified(make_harness: MakeHarness) -> None:
     gateway = ScriptedGateway([answer(UNCITED)], intent=[intent("policy_question")])
     harness = make_harness(gateway, FakeRetriever(retrieval("medium")))
 
     events = await harness.run("Do you offer a nonprofit discount?")
 
+    # No tool call and no cited passage: nothing the verifier could check. The uncited
+    # backstop escalates the answer instead.
     (verification,) = of_type(events, VerificationEvent)
-    assert verification.record.verdict == "grounded"
+    assert verification.record.verdict == "skipped"
+    assert events[-1].status == "escalated"
 
 
 # --------------------------------------------------------------------------- degraded mode

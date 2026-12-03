@@ -640,6 +640,23 @@ export function reduce(state: ConversationState, action: ConversationAction): Co
         connection: "idle",
       };
 
+    case "assistant.interrupted": {
+      const { message } = action;
+      return replaceTurn(state, action.turnId, (turn) =>
+        turn.assistant
+          ? {
+              ...turn,
+              assistant: {
+                ...turn.assistant,
+                text: message ? message.text : turn.assistant.text,
+                citations: message ? message.citations : turn.assistant.citations,
+                interrupted: true,
+              },
+            }
+          : turn,
+      );
+    }
+
     case "session.restored": {
       const turns = turnsFromSnapshot(action.snapshot, action.traces);
       const last = turns.at(-1);

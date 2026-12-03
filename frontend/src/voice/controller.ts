@@ -8,7 +8,7 @@
 import type { AgentEvent } from "@/contract/protocol";
 import type { ChatStoreApi } from "@/state/store";
 
-import { isEcho } from "./echo-guard";
+import { EchoRecord } from "./echo-guard";
 import { checkSupport, readResults, type RecognitionLike, type VoiceEnvironment } from "./environment";
 import {
   INITIAL_VOICE_MODEL,
@@ -21,7 +21,17 @@ import { SpeechOutput } from "./speech-output";
 import { SentenceChunker, stripForSpeech } from "./speech-text";
 
 /** After the assistant stops, its last words may still arrive from the recogniser. */
-const ECHO_GRACE_MS = 2000;
+export const ECHO_GRACE_MS = 1500;
+/** How long everything the assistant spoke or queued stays in the echo record. */
+export const ECHO_WINDOW_MS = 20_000;
+/**
+ * Endpointing: an utterance is sent once this long has passed with no new speech, interim
+ * or final. Recognisers finalise a segment at every short pause, so the first final result
+ * is often only the start of what the customer is saying.
+ */
+export const ENDPOINT_SILENCE_MS = 1200;
+/** Words, not heard from the assistant, that a barge-in needs while a reply is under way. */
+export const BARGE_IN_MIN_WORDS = 2;
 /** A recoverable error message stays this long unless the customer speaks first. */
 const ERROR_CLEAR_MS = 2500;
 const RESTART_DELAY_MS = 250;
@@ -76,11 +86,21 @@ function mediaError(error: unknown): VoiceError {
   };
 }
 
+export interface VoiceTiming {
+  /** Silence before an utterance is sent. Defaults to `ENDPOINT_SILENCE_MS`. */
+  endpointMs?: number;
+}
+
 export class VoiceController {
   private model: VoiceModel = INITIAL_VOICE_MODEL;
   private readonly listeners = new Set<() => void>();
   private readonly output: SpeechOutput | null;
   private readonly chunker = new SentenceChunker();
+  private readonly echo = new EchoRecord(ECHO_WINDOW_MS);
+  private readonly endpointMs: number;
+  /** Final segments of the utterance in progress, sent together after a silence. */
+  private pending: string[] = [];
+  private endpointTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly unsubscribeEvents: () => void;
 
   private stream: MediaStream | null = null;
@@ -102,11 +122,15 @@ export class VoiceController {
   private streamDone = false;
   private messageId: string | null = null;
   private lastSpokenAt = Number.NEGATIVE_INFINITY;
+  /** The interrupt call of the last barge-in, until the server has answered. */
+  private interrupting: Promise<void> | null = null;
 
   constructor(
     private readonly store: ChatStoreApi,
     private readonly env: VoiceEnvironment,
+    timing: VoiceTiming = {},
   ) {
+    this.endpointMs = timing.endpointMs ?? ENDPOINT_SILENCE_MS;
     const support = checkSupport(env);
     if (!support.supported) {
       this.model = voiceReducer(this.model, { type: "unsupported", reason: support.reason });
@@ -206,6 +230,8 @@ export class VoiceController {
     this.enabled = false;
     clearTimeout(this.restartTimer);
     clearTimeout(this.errorTimer);
+    clearTimeout(this.endpointTimer);
+    this.pending = [];
     const recognition = this.recognition;
     this.recognition = null;
     if (recognition) {
@@ -342,19 +368,59 @@ export class VoiceController {
     if (candidate === "") {
       return;
     }
-    // Ignore the assistant's own voice coming back through the microphone.
-    const output = this.output;
-    if (output && this.echoWindowOpen() && isEcho(candidate, output.echoReference)) {
+    const now = Date.now();
+    // The assistant's own voice coming back through the microphone: never a barge-in, never
+    // sent. It is dropped and cleared from the live transcript.
+    if (this.echoWindowOpen() && this.echo.isEcho(candidate, now)) {
+      this.showLive("");
       return;
+    }
+    if (this.replyUnderWay()) {
+      // While a reply is streaming or being spoken, only clear evidence of the customer
+      // talking stops it. Anything less is most likely the speakers: keep going.
+      if (this.echo.novelWords(candidate, now).length < BARGE_IN_MIN_WORDS) {
+        return;
+      }
+      this.interrupt(); // barge-in
     }
     if (final !== "") {
-      this.submit(final);
+      this.pending.push(final.trim());
+      this.showLive("");
+    } else {
+      this.showLive(interim);
+    }
+    this.armEndpoint();
+  }
+
+  /** The live transcript: final segments waiting to be sent, then the current interim text. */
+  private showLive(interim: string): void {
+    this.dispatch({ type: "interim", text: [...this.pending, interim.trim()].filter(Boolean).join(" ") });
+  }
+
+  /** Any speech restarts the silence timer. Nothing is sent before a final segment arrived. */
+  private armEndpoint(): void {
+    clearTimeout(this.endpointTimer);
+    if (this.pending.length > 0) {
+      this.endpointTimer = setTimeout(() => this.endpoint(), this.endpointMs);
+    }
+  }
+
+  private endpoint(): void {
+    const text = this.pending.join(" ").trim();
+    this.pending = [];
+    if (text === "" || !this.enabled) {
       return;
     }
-    if (output?.busy) {
-      this.interrupt(); // barge-in: real speech while the assistant is talking
+    if (this.echoWindowOpen() && this.echo.isEcho(text, Date.now())) {
+      this.showLive("");
+      return;
     }
-    this.dispatch({ type: "interim", text: interim });
+    this.submit(text);
+  }
+
+  /** A voice turn is streaming or its reply is still being spoken. */
+  private replyUnderWay(): boolean {
+    return this.turn !== null || (this.output?.busy ?? false);
   }
 
   private echoWindowOpen(): boolean {
@@ -363,7 +429,9 @@ export class VoiceController {
 
   /** A final transcript: interrupt whatever is going on, then send it as a voice turn. */
   private submit(text: string): void {
-    const interrupted = this.turn !== null ? this.interrupt() : null;
+    // A barge-in already told the server what was heard. The new turn waits for that call,
+    // so the cut is applied to the previous reply before the next turn is stored.
+    const interrupted = this.turn !== null ? this.interrupt() : this.interrupting;
     const token = ++this.turnCounter;
     this.turn = token;
     this.streamDone = false;
@@ -403,7 +471,14 @@ export class VoiceController {
     this.turn = null;
     this.lastSpokenAt = Date.now();
     this.dispatch({ type: "interrupted" });
-    return this.store.getState().interruptSpeech(heard);
+    const call = this.store.getState().interruptSpeech(heard);
+    const settled = call.finally(() => {
+      if (this.interrupting === settled) {
+        this.interrupting = null;
+      }
+    });
+    this.interrupting = settled;
+    return call;
   }
 
   /** The stop button. Also stops a typed reply when voice mode is on. */
@@ -411,6 +486,15 @@ export class VoiceController {
     if (this.interrupt() === null) {
       void this.store.getState().stop();
     }
+  }
+
+  /** Keyboard interrupt: Escape stops the reply while it is being prepared or spoken. */
+  onKey(key: string): boolean {
+    if (key !== "Escape" || !this.enabled || !this.replyUnderWay()) {
+      return false;
+    }
+    this.stop();
+    return true;
   }
 
   // ------------------------------------------------------------------ what the assistant says
@@ -445,7 +529,9 @@ export class VoiceController {
 
   private speak(sentences: readonly string[]): void {
     for (const sentence of sentences) {
-      this.output?.speak(stripForSpeech(sentence));
+      const text = stripForSpeech(sentence);
+      this.echo.add(text, Date.now()); // recorded even if it is cancelled before it plays
+      this.output?.speak(text);
     }
   }
 

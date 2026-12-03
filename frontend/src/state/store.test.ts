@@ -223,6 +223,24 @@ describe("send", () => {
     expect(turns(h)).toHaveLength(1);
   });
 
+  it("never reports a stopped request as a failure, whatever error the fetch ends with", async () => {
+    const h = harness();
+    h.api.streamChat = (request, handlers) =>
+      new Promise<void>((_, reject) => {
+        h.requests.push(request);
+        handlers.signal?.addEventListener("abort", () =>
+          reject(new ApiError("NETWORK", "Could not reach the support service.")),
+        );
+      });
+    h.api.interrupt = async () => ({ interrupted: false });
+    const sending = h.store.getState().send("Can I get a refund?");
+    await vi.waitFor(() => expect(h.requests).toHaveLength(1));
+    await h.store.getState().stop();
+    await sending;
+    expect(lastTurn(h)).toMatchObject({ phase: "interrupted", error: null });
+    expect(h.store.getState().conversation.banner).toBeNull();
+  });
+
   it("surfaces a transport failure on the turn and lets the customer retry", async () => {
     let fail = true;
     const h = harness();
@@ -629,6 +647,36 @@ describe("voice support", () => {
       turn_id: lastTurn(h).id,
       heard_text: "Refunds are",
     });
+  });
+
+  it("shows a finished reply as interrupted once the server cut it to what was heard", async () => {
+    const h = harness();
+    await h.store.getState().send("What is your refund policy?", { channel: "voice" });
+    const full = lastTurn(h).assistant?.text ?? "";
+    expect(lastTurn(h).assistant?.interrupted).toBe(false);
+    const snapshot = await h.api.getSession(h.store.getState().conversation.sessionId ?? "");
+    const stored = snapshot?.transcript.at(-1);
+    const cut = stored ? { ...stored, text: "Refunds", interrupted: true } : null;
+    const getSession = vi.fn(async () =>
+      snapshot && cut ? { ...snapshot, transcript: [...snapshot.transcript.slice(0, -1), cut] } : null,
+    );
+    Object.assign(h.api, { interrupt: vi.fn(async () => ({ interrupted: true })), getSession });
+
+    await h.store.getState().interruptSpeech("Refunds");
+
+    expect(full.length).toBeGreaterThan("Refunds".length);
+    expect(lastTurn(h).assistant).toMatchObject({ text: "Refunds", interrupted: true });
+  });
+
+  it("leaves a finished reply alone when the server did not cut it", async () => {
+    const h = harness();
+    await h.store.getState().send("What is your refund policy?", { channel: "voice" });
+    const before = lastTurn(h).assistant;
+    Object.assign(h.api, { interrupt: vi.fn(async () => ({ interrupted: false })) });
+
+    await h.store.getState().interruptSpeech("Refunds");
+
+    expect(lastTurn(h).assistant).toEqual(before);
   });
 
   it("does nothing without a session", async () => {

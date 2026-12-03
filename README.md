@@ -143,8 +143,10 @@ only place concrete implementations are wired together.
    is capped at 6 model calls per turn (`AGENT_MAX_MODEL_CALLS`).
 6. **VERIFY**: a second fast-model call checks each claim against the passages, the tool
    results, and the established session facts. An ungrounded answer is regenerated once,
-   then escalated. Skipped for chitchat and handoffs, and when there is nothing to check
-   against.
+   then escalated (on voice it is kept, escalated, and followed by a sentence that a
+   specialist will confirm it, since regenerating would restart speech). Skipped for
+   chitchat and handoffs, when there is nothing to check against, when no tool was called
+   and no passage is cited, and for clarifying questions or identity requests.
 7. **FINALIZE**: persist the message, session state, and trace. Emit `message.completed`,
    `trace`, and `turn.completed`.
 8. **FALLBACK** from any state: when the model chain is exhausted the turn degrades to a
@@ -304,15 +306,23 @@ pipeline were not built.
 * A final transcript is sent as an ordinary `POST /api/chat/stream` with `channel: "voice"`.
   The agent answers in two or three short spoken sentences without markdown or citation
   markers, and citations still attach to the message.
-* The browser speaks `message.delta` text sentence by sentence. An echo guard ignores
-  recognised text that mostly repeats the words being spoken, so the assistant does not
-  interrupt itself. Real speech during playback is a barge-in: the browser cancels speech
+* Final recognition segments are accumulated and sent as one turn after 1.2 seconds without
+  new speech, so a short pause does not split an utterance.
+* The browser speaks `message.delta` text sentence by sentence. An echo guard compares
+  recognised text with everything spoken or queued in the last 20 seconds (cancelled and
+  replaced text included) and drops what mostly repeats it, during speech and for 1.5
+  seconds after, so the assistant does not hear itself. Real speech during playback (at
+  least two words the assistant did not say), Escape, or the stop button is a barge-in:
+  the browser cancels speech
   and calls `POST /api/sessions/{id}/interrupt` with `heard_text`, the part the customer
   actually heard, then lets the stream close with its final events.
 * While the turn is still running, the server cuts the stored reply to a prefix of its own
   text of that length (it never stores client supplied words), marks it `interrupted: true`,
   drops any dangling tool call from the history, and `message.completed` carries that
-  truncated text, so the next turn continues from what was really said.
+  truncated text, so the next turn continues from what was really said. When the turn
+  already finished, the server cuts the stored reply to the matching prefix, marks it
+  interrupted, and notes in the history that the customer interrupted there; the browser
+  then shows the reply as stopped before finishing.
 * The session is the same one chat uses, so identity, the pending confirmation, and
   history carry across typing and talking mid-flow.
 
@@ -541,10 +551,10 @@ docs/               ARCHITECTURE, CONTRACT, CONTRIBUTING, LOOM_SCRIPT
 * Browser voice depends on the browser: recognition works best in Chromium browsers and is
   absent in Firefox, and voice quality is whatever the device offers. There is no hosted
   speech pipeline.
-* Voice interruption trims the stored reply only while the turn is still running. The model
-  streams faster than speech, so a barge-in usually arrives after the turn has completed:
-  the interrupt then reports `interrupted: false` and the stored reply stays whole, which
-  means the next turn may assume the customer heard more than they did.
+* A barge-in on a reply that already finished streaming is matched word by word against
+  what the browser reports as heard. When the recogniser or the speech engine reports a
+  `heard_text` that does not line up with the reply (not a prefix), the stored reply stays
+  whole.
 * Redaction masks emails, card-like numbers, and sensitive keys. A PIN typed as free text
   into a chat message is not masked in the stored transcript.
 * The golden set was written by the project authors and the confidence thresholds were

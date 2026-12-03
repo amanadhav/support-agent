@@ -55,7 +55,7 @@ from app.core.errors import ConfigurationError
 from app.core.ids import new_id
 from app.core.settings_base import REPO_ROOT
 from app.observability import apply_turn_totals, compute_turn_totals
-from app.sessions import record_interrupted_reply
+from app.sessions import interrupt_finished_reply, record_interrupted_reply
 
 from .fixture_script import Fixture, Script
 
@@ -180,7 +180,14 @@ class FixtureRunner:
         self, session_id: str, *, turn_id: str | None = None, heard_text: str | None = None
     ) -> bool:
         turn = self._active.get(session_id)
-        if turn is None or (turn_id is not None and turn_id != turn.turn_id):
+        if turn is None:
+            # Voice: the reply finished streaming before the customer finished hearing it.
+            if heard_text is None:
+                return False
+            return await interrupt_finished_reply(
+                self._sessions, session_id, heard_text, turn_id=turn_id
+            )
+        if turn_id is not None and turn_id != turn.turn_id:
             return False
         turn.heard_text = heard_text
         turn.interrupted.set()

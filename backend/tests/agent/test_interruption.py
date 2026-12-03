@@ -8,12 +8,14 @@ from app.contracts.domain import TextBlock, ToolUseBlock
 from app.contracts.events import AgentEvent, MessageCompleted, StepEvent
 from app.contracts.interfaces import ToolContext, ToolResult, TurnRequest
 from app.contracts.llm import TextDelta
+from app.sessions.history import LATE_INTERRUPTION_MARKER
 
 from .conftest import (
     FakeRegistry,
     Hang,
     Harness,
     ScriptedGateway,
+    answer,
     assert_contract,
     assert_history_valid,
     intent,
@@ -149,3 +151,38 @@ async def test_interrupt_before_any_text_stores_an_empty_reply(make_harness: Mak
     assert completed.message.text == "" and completed.message.interrupted
     state = await harness.session(before[0].session_id)
     assert state.history[-1].role == "user"  # no empty assistant message in history
+
+
+async def test_late_interrupt_truncates_a_finished_voice_reply(make_harness: MakeHarness) -> None:
+    gateway = ScriptedGateway(
+        [
+            answer("Hello there, I can help with refunds and billing questions today."),
+            answer("Sure."),
+        ],
+        intent=[intent("chitchat"), intent("chitchat")],
+    )
+    harness = make_harness(gateway)
+    events = [e async for e in harness.runner.run_turn(TurnRequest(text="hi", channel="voice"))]
+    completed = assert_contract(events)
+    session_id, turn_id = events[0].session_id, completed.turn_id
+
+    assert await harness.runner.interrupt(session_id, turn_id=turn_id) is False  # no heard_text
+    assert (
+        await harness.runner.interrupt(session_id, turn_id="turn_other", heard_text="Hello")
+        is False
+    )
+    assert await harness.runner.interrupt(session_id, heard_text="Your refund is approved") is False
+    assert (
+        await harness.runner.interrupt(session_id, turn_id=turn_id, heard_text="Hello there")
+        is True
+    )
+
+    state = await harness.session(session_id)
+    reply = state.transcript[-1]
+    assert (reply.text, reply.interrupted) == ("Hello there", True)
+    assert state.history[-1].content == [TextBlock(text=f"Hello there {LATE_INTERRUPTION_MARKER}")]
+    assert_history_valid(state.history)
+
+    nxt = [e async for e in harness.runner.run_turn(TurnRequest(session_id=session_id, text="ok"))]
+    assert assert_contract(nxt).message.text == "Sure."
+    assert gateway.requests[-1].messages[-2].content[-1].text.endswith(LATE_INTERRUPTION_MARKER)

@@ -120,6 +120,17 @@ describe("isEcho", () => {
     expect(isEcho("refund", spoken)).toBe(true);
   });
 
+  it("catches a blend of two spoken answers and garbled words", () => {
+    const record =
+      "I can't see your account email until you verify it. " +
+      "I don't have enough information to identify which email is on your account.";
+    const blended =
+      "I can't see your account email until you I don't have enough information to identify which email is on your account";
+    expect(isEcho(blended, record)).toBe(true);
+    expect(isEcho("i cant see you account emails until you", record)).toBe(true);
+    expect(isEcho("what about my account email", record)).toBe(false);
+  });
+
   it("ignores empty text and never calls anything echo with nothing spoken", () => {
     expect(isEcho("   ", spoken)).toBe(true);
     expect(isEcho("hello there", "")).toBe(false);

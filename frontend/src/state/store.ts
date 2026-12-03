@@ -14,6 +14,7 @@ import type {
   ChaosFlags,
   Channel,
   ConfigResponse,
+  DisplayMessage,
   PendingAction,
 } from "@/contract/protocol";
 import { ApiError, isAbortError, type ApiClient } from "@/lib/api";
@@ -248,8 +249,10 @@ export function createChatStore(deps: ChatDeps): ChatStoreApi {
         }
       } catch (error) {
         if (current()) {
+          // A request that was stopped or aborted (barge-in, stop button, a newer turn) is
+          // never shown as a failure, whatever error the aborted fetch surfaced with.
           dispatch(
-            run.stopped || isAbortError(error)
+            run.stopped || controller.signal.aborted || isAbortError(error)
               ? { type: "request.aborted" }
               : { type: "request.failed", error: toTurnError(error) },
           );
@@ -419,8 +422,24 @@ export function createChatStore(deps: ChatDeps): ChatStoreApi {
         if (conversation.sessionId === null || !last?.acknowledged) {
           return;
         }
+        const sessionId = conversation.sessionId;
         try {
-          await deps.api.interrupt(conversation.sessionId, { turn_id: last.id, heard_text: heardText });
+          const response = await deps.api.interrupt(sessionId, { turn_id: last.id, heard_text: heardText });
+          if (!response.interrupted) {
+            return;
+          }
+          // The server cut the finished reply to what was heard: show the stored version.
+          let message: DisplayMessage | null = null;
+          try {
+            const snapshot = await deps.api.getSession(sessionId);
+            message =
+              snapshot?.transcript.findLast((item) => item.role === "assistant" && item.turn_id === last.id) ?? null;
+          } catch {
+            // The flag alone still tells the customer the reply was cut short.
+          }
+          if (get().conversation.sessionId === sessionId) {
+            dispatch({ type: "assistant.interrupted", turnId: last.id, message });
+          }
         } catch {
           // Best effort: the reply was already complete, only its stored length is at stake.
         }

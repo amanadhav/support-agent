@@ -41,6 +41,20 @@ export function useVoice(environment?: VoiceEnvironment): Voice {
     };
   }, [store, environment]);
 
+  useEffect(() => {
+    if (controller === null) {
+      return;
+    }
+    // Escape interrupts a reply that is being prepared or spoken, like the stop button.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!event.defaultPrevented && controller.onKey(event.key)) {
+        event.preventDefault();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [controller]);
+
   const model = useSyncExternalStore(
     controller?.subscribe ?? NO_SUBSCRIBE,
     controller?.getModel ?? initialModel,
