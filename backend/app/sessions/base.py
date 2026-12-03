@@ -54,8 +54,10 @@ class BaseSessionStore(ABC):
         state = await self._read(session_id)
         if state is None:
             return None
-        if self._now() - state.updated_at > self._ttl:
-            await self._remove(session_id)
+        if state.updated_at < self._now() - self._ttl:
+            # Purge instead of removing this id: the purge re-checks the age inside the
+            # storage backend, so a session saved again since the read above survives.
+            await self.purge_expired()
             return None
         return state
 
