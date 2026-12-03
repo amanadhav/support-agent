@@ -8,7 +8,7 @@
 import type { AgentEvent } from "@/contract/protocol";
 import type { ChatStoreApi } from "@/state/store";
 
-import { EchoRecord } from "./echo-guard";
+import { EchoRecord, isStopCommand } from "./echo-guard";
 import { checkSupport, readResults, type RecognitionLike, type VoiceEnvironment } from "./environment";
 import {
   INITIAL_VOICE_MODEL,
@@ -21,9 +21,14 @@ import { SpeechOutput } from "./speech-output";
 import { SentenceChunker, stripForSpeech } from "./speech-text";
 
 /** After the assistant stops, its last words may still arrive from the recogniser. */
-export const ECHO_GRACE_MS = 1500;
-/** How long everything the assistant spoke or queued stays in the echo record. */
-export const ECHO_WINDOW_MS = 20_000;
+export const ECHO_GRACE_MS = 2500;
+/**
+ * How long everything the assistant spoke or queued stays in the echo record. A reply is
+ * queued within a second or two but can take a minute to speak, so this covers a long one.
+ */
+export const ECHO_WINDOW_MS = 90_000;
+/** After the stop button, recognised speech is ignored this long: it is the reply's tail. */
+export const STOP_DEAF_MS = 1500;
 /**
  * Endpointing: an utterance is sent once this long has passed with no new speech, interim
  * or final. Recognisers finalise a segment at every short pause, so the first final result
@@ -31,7 +36,7 @@ export const ECHO_WINDOW_MS = 20_000;
  */
 export const ENDPOINT_SILENCE_MS = 1200;
 /** Words, not heard from the assistant, that a barge-in needs while a reply is under way. */
-export const BARGE_IN_MIN_WORDS = 2;
+export const BARGE_IN_MIN_WORDS = 3;
 /** A recoverable error message stays this long unless the customer speaks first. */
 const ERROR_CLEAR_MS = 2500;
 const RESTART_DELAY_MS = 250;
@@ -100,6 +105,10 @@ export class VoiceController {
   private readonly endpointMs: number;
   /** Final segments of the utterance in progress, sent together after a silence. */
   private pending: string[] = [];
+  /** Part of the utterance in progress was recognised while a reply was playing. */
+  private tainted = false;
+  /** Recognised speech is ignored until this time (after the stop button). */
+  private deafUntil = 0;
   private endpointTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly unsubscribeEvents: () => void;
 
@@ -232,6 +241,8 @@ export class VoiceController {
     clearTimeout(this.errorTimer);
     clearTimeout(this.endpointTimer);
     this.pending = [];
+    this.tainted = false;
+    this.deafUntil = 0;
     const recognition = this.recognition;
     this.recognition = null;
     if (recognition) {
@@ -369,19 +380,34 @@ export class VoiceController {
       return;
     }
     const now = Date.now();
+    if (now < this.deafUntil) {
+      return;
+    }
+    const underWay = this.replyUnderWay();
+    const guarded = underWay || this.echoWindowOpen();
     // The assistant's own voice coming back through the microphone: never a barge-in, never
     // sent. It is dropped and cleared from the live transcript.
-    if (this.echoWindowOpen() && this.echo.isEcho(candidate, now)) {
+    if (guarded && this.echo.isEcho(candidate, now)) {
       this.showLive("");
       return;
     }
-    if (this.replyUnderWay()) {
+    if (underWay) {
       // While a reply is streaming or being spoken, only clear evidence of the customer
       // talking stops it. Anything less is most likely the speakers: keep going.
-      if (this.echo.novelWords(candidate, now).length < BARGE_IN_MIN_WORDS) {
+      const verdict = this.echo.bargeIn(candidate, now, BARGE_IN_MIN_WORDS);
+      if (verdict === "none") {
         return;
       }
       this.interrupt(); // barge-in
+      if (verdict === "command") {
+        // "Stop": the reply stops and nothing is sent.
+        this.dropUtterance();
+        this.deafUntil = now + STOP_DEAF_MS;
+        return;
+      }
+    }
+    if (guarded) {
+      this.tainted = true;
     }
     if (final !== "") {
       this.pending.push(final.trim());
@@ -406,16 +432,32 @@ export class VoiceController {
   }
 
   private endpoint(): void {
-    const text = this.pending.join(" ").trim();
+    let text = this.pending.join(" ").trim();
+    const tainted = this.tainted || this.echoWindowOpen();
     this.pending = [];
+    this.tainted = false;
     if (text === "" || !this.enabled) {
       return;
     }
-    if (this.echoWindowOpen() && this.echo.isEcho(text, Date.now())) {
-      this.showLive("");
-      return;
+    if (tainted) {
+      // Recognised while the speakers were playing: the reply's own words are not the
+      // customer's. What is left may be nothing, or only "stop".
+      const now = Date.now();
+      text = this.echo.isEcho(text, now) ? "" : this.echo.withoutLeadingEcho(text, now);
+      if (text === "" || isStopCommand(text)) {
+        this.showLive("");
+        return;
+      }
     }
     this.submit(text);
+  }
+
+  /** Forgets the utterance in progress, so nothing of it is sent. */
+  private dropUtterance(): void {
+    clearTimeout(this.endpointTimer);
+    this.pending = [];
+    this.tainted = false;
+    this.showLive("");
   }
 
   /** A voice turn is streaming or its reply is still being spoken. */
@@ -483,6 +525,10 @@ export class VoiceController {
 
   /** The stop button. Also stops a typed reply when voice mode is on. */
   stop(): void {
+    // Whatever the microphone picked up so far is most likely the reply itself. Without
+    // this it would be sent as a new question a moment after the stop.
+    this.dropUtterance();
+    this.deafUntil = Date.now() + STOP_DEAF_MS;
     if (this.interrupt() === null) {
       void this.store.getState().stop();
     }

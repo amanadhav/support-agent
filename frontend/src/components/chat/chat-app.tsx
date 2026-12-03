@@ -86,7 +86,8 @@ function Console() {
             <VoiceMode>
               {({ toggle, dock, voice }) => (
                 <Composer
-                  busy={busy}
+                  // A spoken reply outlasts its stream: the stop button stays until it ends.
+                  busy={busy || (voice.on && (voice.model.state === "thinking" || voice.model.state === "speaking"))}
                   onSend={(text) => void send(text)}
                   onStop={() => (voice.on ? voice.stop() : void stop())}
                   voiceSlot={toggle}
