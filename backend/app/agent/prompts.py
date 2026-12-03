@@ -121,6 +121,24 @@ def build_context(ctx: TurnContext) -> str:
     return "\n".join(lines)
 
 
+def session_facts(customer: CustomerContext | None, pending: PendingAction | None) -> str:
+    """What the session has established, as evidence for the fact check."""
+    lines = ["Session facts (established by tools in this or earlier turns):"]
+    if customer is None:
+        lines.append("- No customer is verified.")
+    else:
+        lines.append(
+            f"- Verified customer {customer.name} ({customer.customer_id}), tier "
+            f"{customer.tier.value}, verification level {customer.verification.value}."
+        )
+    if pending is not None:
+        lines.append(
+            f"- Proposed action awaiting the customer's confirmation: {pending.summary} "
+            f"(params {pending.params})"
+        )
+    return "\n".join(lines)
+
+
 def regenerate_note(unsupported: Sequence[str]) -> str:
     claims = "; ".join(unsupported) if unsupported else "unspecified claims"
     return (
@@ -153,8 +171,9 @@ You are a strict fact checker for a customer support agent. Decide whether every
 claim in the answer about policies, prices, limits, timelines, or account data is supported \
 by the evidence (policy passages and tool results). Greetings, questions back to the \
 customer, offers to help, and statements that something is not covered need no support. \
-Be strict about numbers and time frames. Return verdict "grounded" or "ungrounded" and list \
-each unsupported claim briefly.\
+Be strict about numbers and time frames. The session facts are true. Judge only facts, \
+not whether the agent followed its process. Return verdict "grounded" or "ungrounded" and \
+list each unsupported claim briefly.\
 """
 
 # Marks where the customer's newest message starts in the intent request. The offline

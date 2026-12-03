@@ -857,7 +857,10 @@ class AgentOrchestrator:
         self._finish_verification(turn, record, start)
 
     async def _judge(self, turn: _Turn) -> tuple[Verdict, list[str]]:
-        evidence = [
+        # Session facts first: identity checks and proposals from earlier turns are not in
+        # this turn's tool results, and without them the judge flags them as unsupported.
+        evidence = [prompts.session_facts(turn.state.customer, turn.state.pending_action)]
+        evidence += [
             f"[{n}] {chunk.title} > {chunk.section}\n{chunk.text}"
             for n, chunk in enumerate(turn.passages, start=1)
         ]

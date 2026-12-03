@@ -144,6 +144,11 @@ async def test_tool_chain_updates_the_customer_and_proposes_an_action(
     assert "customer_id: cus_bob" in (gateway.requests[1].context or "")
     assert "customer_id: none" in (gateway.requests[0].context or "")
 
+    # The fact check sees the verified customer and the proposal as session facts.
+    (judge,) = [r for r in gateway.structured_requests if r.purpose == "verify"]
+    evidence = judge.messages[0].content[0].text
+    assert "Verified customer" in evidence and "awaiting the customer's confirmation" in evidence
+
     state = await harness.session(events[0].session_id)
     assert state.pending_action is not None and state.pending_action.proposed_turn == 1
     assert_history_valid(state.history)
