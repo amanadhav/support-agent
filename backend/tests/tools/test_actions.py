@@ -362,11 +362,8 @@ async def test_eligibility_is_checked_again_at_confirmation(h: Harness) -> None:
     await bob(h)
     proposal = await h.act("issue_refund", "cus_bob", REFUND)
     h.next_turn()
-    # Another conversation with Bob's team gets the same charge refunded first.
-    other = await bob(h.other_session())
-    await other.act("issue_refund", "cus_bob", REFUND)
-    other.next_turn()
-    assert (await other.act("issue_refund", "cus_bob", REFUND)).status == "ok"
+    # The billing system refunds the same charge before the customer confirms.
+    h.crm.refund_charge("cus_bob", "ch_80012")
 
     result = await h.act("issue_refund", "cus_bob", REFUND)
 

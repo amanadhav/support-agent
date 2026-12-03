@@ -99,8 +99,8 @@ Identify with an email in chat. The PIN step-up asks for the last two digits.
 | `erin@globex.example` | Enterprise | Renews in 60 days, inside the 90-day notice window, wants to cancel | 60 |
 | `frank@studio.example` | Pro annual | Charged $3,920 45 days ago, outside the 30-day refund window | 31 |
 
-The seed dates are relative to server start, and a refund already executed on an account
-does not repeat until the backend restarts. A step by step demo with the exact prompts is
+The seed dates are relative to when a conversation starts, and each conversation gets its
+own copy of the demo accounts, so the script can be replayed. A step by step demo with the exact prompts is
 in [docs/LOOM_SCRIPT.md](docs/LOOM_SCRIPT.md).
 
 ## Architecture

@@ -144,12 +144,16 @@ class Harness:
     """One session talking to one registry, with the plumbing a test would otherwise repeat."""
 
     registry: CrmToolRegistry
-    crm: MockCrm
     clock: FakeClock
     time: FakeTime
     session: SessionState
     progress: ProgressLog = field(default_factory=ProgressLog)
     turn: int = 1
+
+    @property
+    def crm(self) -> MockCrm:
+        """This conversation's CRM, the one every tool call of this session reads and changes."""
+        return self.registry.crm_for(self.session.session_id)
 
     async def call(
         self,
@@ -192,10 +196,9 @@ class Harness:
         self.turn += 1
 
     def other_session(self, session_id: str = "sess_other") -> Harness:
-        """A second conversation against the same registry and CRM."""
+        """A second conversation against the same registry, with its own CRM state."""
         return Harness(
             registry=self.registry,
-            crm=self.crm,
             clock=self.clock,
             time=self.time,
             session=new_session(session_id),
@@ -214,13 +217,15 @@ def make_settings(**overrides: Any) -> ToolsSettings:
 
 def make_harness(clock: FakeClock | None = None, **settings: Any) -> Harness:
     clock = clock or FakeClock()
-    crm = MockCrm(clock, rng=random.Random(7))
     fake_time = FakeTime()
     registry = CrmToolRegistry(
-        crm,
+        lambda: MockCrm(clock, rng=random.Random(7)),
         make_settings(**settings),
         sleep=fake_time.sleep,
         rng=random.Random(11),
         timer=fake_time.timer,
     )
-    return Harness(registry=registry, crm=crm, clock=clock, time=fake_time, session=new_session())
+    harness = Harness(registry=registry, clock=clock, time=fake_time, session=new_session())
+    # Seed this conversation now, so tests that move the clock see the data age.
+    registry.crm_for(harness.session.session_id)
+    return harness

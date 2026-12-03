@@ -78,22 +78,22 @@ def test_factory_builds_a_registry_that_satisfies_the_protocol() -> None:
 
     assert isinstance(registry, CrmToolRegistry)
     assert isinstance(registry, ToolRegistry)
-    assert isinstance(registry.crm, MockCrm)
-    assert abs(registry.crm.now() - utc_now()) < timedelta(seconds=5)
+    assert isinstance(registry.crm_for("sess_a"), MockCrm)
+    assert abs(registry.crm_for("sess_a").now() - utc_now()) < timedelta(seconds=5)
     assert [spec.name for spec in registry.specs(new_session())] == list(tools.TOOL_NAMES)
 
 
 def test_each_factory_call_gets_its_own_crm() -> None:
     first, second = build_tool_registry(), build_tool_registry()
-    first.crm.refund_charge("cus_bob", "ch_80012")
-    assert second.crm.require("cus_bob").charge("ch_80012").status == "paid"
+    first.crm_for("sess_a").refund_charge("cus_bob", "ch_80012")
+    assert second.crm_for("sess_a").require("cus_bob").charge("ch_80012").status == "paid"
 
 
 def test_the_clock_drives_the_seed_dates() -> None:
     clock = FakeClock(NOW + timedelta(days=1000))
     registry = build_tool_registry(make_settings(), clock=clock)
 
-    charge = registry.crm.require("cus_bob").charge("ch_80012")
+    charge = registry.crm_for("sess_a").require("cus_bob").charge("ch_80012")
     assert days_between(charge.charged_at, clock.now) == 3
 
 
@@ -143,11 +143,11 @@ async def test_settings_reach_the_pipeline(clean_env: pytest.MonkeyPatch) -> Non
 
 def test_demo_accounts_and_reset_are_reachable_from_the_registry() -> None:
     registry = build_tool_registry(make_settings(), clock=FakeClock())
-    registry.crm.refund_charge("cus_bob", "ch_80012")
+    registry.crm_for("sess_a").refund_charge("cus_bob", "ch_80012")
 
     assert [account.email for account in registry.demo_accounts()] == list(EMAILS.values())
     registry.reset()
-    assert registry.crm.require("cus_bob").charge("ch_80012").status == "paid"
+    assert registry.crm_for("sess_a").require("cus_bob").charge("ch_80012").status == "paid"
 
 
 def test_package_exports_what_the_container_needs() -> None:

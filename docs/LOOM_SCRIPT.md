@@ -14,9 +14,8 @@ whole refund journey).
 * `GET /api/health` on the backend is `ok`, and `GET /api/config` shows `mock_llm: false`
   with the OpenAI models (`gpt-5.6-terra`, `gpt-6-luna`) and `chaos_enabled: true`. If it
   says `mock_llm: true`, the provider key is missing on the host: fix that first.
-* The mock CRM is freshly started. Seed dates are relative to server start and a refund
-  already executed on Bob does not repeat, so restart the backend if you rehearsed the
-  refund.
+* Start a new conversation for the recording. Each conversation gets its own copy of the
+  demo accounts, so a rehearsed refund on Bob does not carry over and no restart is needed.
 * Pick the unanswerable question and run it once. Suggested: "Can we install Nimbus on our
   own servers?" The corpus has nothing on on-premise installs. Confirm in the Retrieval tab
   that the answer is an escalation with a ticket, and swap the question if it is not.
