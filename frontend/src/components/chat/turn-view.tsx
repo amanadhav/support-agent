@@ -1,6 +1,6 @@
 "use client";
 
-import { Activity, CircleAlert, RotateCcw } from "lucide-react";
+import { Activity, CircleAlert, Mic, RotateCcw } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,6 +17,16 @@ import { ReceiptCard } from "./receipt-card";
 import { StepTimeline } from "./step-timeline";
 import { TicketCard } from "./ticket-card";
 
+/** Marks a message that was spoken: the transcript is shared with typed chat, so the channel shows. */
+function VoiceMark({ className }: { className?: string }) {
+  return (
+    <span className={cn("inline-flex items-center gap-1", className)} data-testid="voice-indicator">
+      <Mic aria-hidden className="size-3" />
+      <span className="sr-only">Voice message</span>
+    </span>
+  );
+}
+
 export interface TurnViewProps {
   turn: TurnState;
   pendingAction: PendingAction | null;
@@ -32,13 +42,17 @@ export interface TurnViewProps {
 export function TurnView({ turn, pendingAction, resolvedActions, busy, onDecide, onRetry, onInspect }: TurnViewProps) {
   const live = isLive(turn);
   const assistant = turn.assistant;
+  const voiceTurn = turn.channel === "voice";
   return (
     <article aria-label="Exchange" className="grid gap-3" data-phase={turn.phase}>
       <div className="flex justify-end">
         <div className="max-w-[85%] rounded-2xl rounded-br-md bg-accent px-3.5 py-2 text-md text-accent-fg">
           <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{turn.user.text}</p>
-          {turn.user.createdAt ? (
-            <p className="mt-0.5 text-right text-2xs opacity-80">{formatClock(turn.user.createdAt)}</p>
+          {turn.user.createdAt || voiceTurn ? (
+            <p className="mt-0.5 flex items-center justify-end gap-1 text-2xs opacity-80">
+              {voiceTurn ? <VoiceMark /> : null}
+              {turn.user.createdAt ? formatClock(turn.user.createdAt) : null}
+            </p>
           ) : null}
         </div>
       </div>
@@ -57,9 +71,10 @@ export function TurnView({ turn, pendingAction, resolvedActions, busy, onDecide,
           <div className="reply" data-streaming={assistant.streaming || undefined}>
             <Markdown text={assistant.text} citations={assistant.citations} hits={turn.retrieval?.hits} />
           </div>
-          {assistant.interrupted ? (
-            <p className="mt-2">
-              <Badge tone="warning">Stopped before finishing</Badge>
+          {assistant.interrupted || voiceTurn ? (
+            <p className="mt-2 flex items-center gap-2">
+              {voiceTurn ? <VoiceMark className="text-fg-subtle" /> : null}
+              {assistant.interrupted ? <Badge tone="warning">Stopped before finishing</Badge> : null}
             </p>
           ) : null}
         </div>
