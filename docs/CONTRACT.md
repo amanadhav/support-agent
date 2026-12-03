@@ -27,8 +27,11 @@ fails when the committed files are stale.
 | `PUT /api/sessions/{id}/chaos` | `ChaosFlags` | `ChaosFlags` now stored on the session |
 
 Errors outside a stream use the shape `{"error": {"code": str, "message": str}}` with a
-matching HTTP status. Codes: `INVALID_REQUEST` (422), `SESSION_NOT_FOUND` (404),
-`CHAOS_DISABLED` (403), `INTERNAL` (500).
+matching HTTP status. Codes: `INVALID_REQUEST` (422), `SESSION_NOT_FOUND` (404, any
+session route), `TRACE_NOT_FOUND` (404, `GET /api/traces/{turn_id}`), `CHAOS_DISABLED`
+(403), `INTERNAL` (500). The framework adds `NOT_FOUND`, `METHOD_NOT_ALLOWED`, and
+`PAYLOAD_TOO_LARGE` for unknown routes, wrong methods, and oversized bodies. The message
+of a `ChatStreamRequest` is 1 to 4000 characters.
 
 ## SSE framing
 
@@ -60,7 +63,8 @@ heartbeats share one sequence with the runner's events.
    `escalation`, `guardrail`, `verification`, `fallback`, `heartbeat`.
 4. `message.completed`: exactly one per turn. Its text equals the concatenation of the
    `message.delta` texts since the last delta with `reset: true`. Canned and degraded
-   replies are also streamed as at least one delta.
+   replies are also streamed as at least one delta. The one exception is an interrupted
+   turn: its text is cut to the `heard_text` the client reported (see Interruption).
 5. `trace`: the full trace of the turn.
 6. `turn.completed`: always last, exactly once, also for failed or interrupted turns.
 
@@ -102,11 +106,21 @@ traces are PII-redacted (emails masked, PIN digits removed).
 ### Interruption
 
 Closing the SSE request or calling `POST /api/sessions/{id}/interrupt` stops the running
-turn. Voice barge-in uses the second form. The runner stores the partial
-assistant text (truncated to `heard_text` when given) with `interrupted: true`, drops any
-dangling tool call from the model-facing history, and, when the stream is still open,
-finishes with `message.completed`, `trace`, and `turn.completed` with status
-`interrupted`.
+turn. Voice barge-in uses the second form and then keeps the stream open briefly to receive
+the closing events.
+
+* The runner stores the partial assistant text with `interrupted: true` and drops any
+  dangling tool call from the model-facing history.
+* `message.completed` carries that truncated text, not the full reply. When `heard_text` is
+  given, the text is cut to its length, and it is always a prefix of what the server
+  generated: the client's words are never stored. Deltas that were still queued are
+  dropped, so the stored text is never longer than what the client received.
+* When the stream is still open the turn finishes with `message.completed`, `trace`, and
+  `turn.completed` with status `interrupted`. Citations are kept only for the text that
+  remains.
+* The interrupt only acts on a turn that is still running. If the reply was already
+  complete, `InterruptResponse.interrupted` is `false` and nothing is truncated. Voice
+  clients should expect this, since the server streams faster than speech plays.
 
 ### Fallbacks
 
