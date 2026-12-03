@@ -7,6 +7,12 @@ from app.core.errors import ConfigurationError
 from app.main import app
 
 
+@pytest.fixture(autouse=True)
+def keep_logging_untouched(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The lifespan configures process-wide logging: leave that to its own tests."""
+    monkeypatch.setattr("app.main.configure_logging", lambda level: None)
+
+
 async def test_lifespan_builds_the_container_and_serves_the_api(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
