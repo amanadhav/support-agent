@@ -60,4 +60,4 @@ def test_describe_without_a_fallback_provider(clock, sleep) -> None:
 
     assert described["mock"] is True
     assert described["fallback_provider"] is None
-    assert described["chain"]["fast"] == ["primary/fast-model"]
+    assert described["chain"]["fast"] == ["primary/fast-model", "primary/agent-model"]

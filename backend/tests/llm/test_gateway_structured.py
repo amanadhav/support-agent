@@ -163,3 +163,14 @@ async def test_chaos_applies_to_structured_calls(clock, sleep) -> None:
 
     assert result.category == "policy_question"
     assert record.attempts == 2
+
+
+async def test_rate_limited_fast_model_falls_back_to_the_agent_model(clock, sleep) -> None:
+    provider = ScriptedProvider(scripts={"agent-model": [ok(VALID)]})
+
+    result, record = await gateway_for(provider, clock, sleep).structured(
+        intent_request(), Intent, chaos=ChaosFlags(llm_rate_limit=True)
+    )
+
+    assert result.category == "policy_question"
+    assert (record.model, record.fallback_from) == ("agent-model", "primary/fast-model")
