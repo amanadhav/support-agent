@@ -105,7 +105,9 @@ Confirmation rules:
 
 `MockCrm` holds the six demo customers. `seed.py` computes every date as an offset from the
 injected clock at construction or `reset()`, so "charged 3 days ago" is true whenever the
-server starts. State is mutable per instance. `demo_accounts()` describes the seeded
+conversation starts. State is mutable per instance, and the registry keeps one instance per
+session (created on first use, at most 500, least recently used dropped first), so one
+conversation's refund or cancellation never shows up in another. `demo_accounts()` describes the seeded
 scenarios for the UI. `simulate_lockout()` is a demo and test hook for `unlock_account`,
 because no seeded customer is locked out.
 

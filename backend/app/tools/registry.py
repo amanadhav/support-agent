@@ -10,6 +10,10 @@ One pipeline for every tool call, in this order:
                           and retries with backoff for transient upstream failures
 6. result              -> attempts and latency_ms stamped on the ToolResult
 
+CRM state is scoped to the conversation: every session gets its own MockCrm, seeded from
+the same demo data on first use and kept in a bounded LRU map, so one visitor's refund or
+cancellation never changes what the next visitor sees.
+
 Tools apply their side effects to ctx.session and mirror them on the result. execute()
 never raises for anything a tool does: the worst case is an error result the model can
 explain. Only cancellation passes through, so an interrupted turn stops promptly.
@@ -20,6 +24,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import random
+from collections import OrderedDict
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, replace
 from typing import Any
@@ -61,6 +66,9 @@ logger = logging.getLogger(__name__)
 Sleep = Callable[[float], Awaitable[None]]
 Timer = Callable[[], float]
 Handler = Callable[[Any, ToolContext, ToolDeps], Awaitable[ToolResult]]
+CrmFactory = Callable[[], MockCrm]
+
+DEFAULT_MAX_SESSIONS = 500
 
 
 @dataclass(frozen=True)
@@ -141,20 +149,24 @@ class _Run:
 class CrmToolRegistry:
     def __init__(
         self,
-        crm: MockCrm,
+        crm_factory: CrmFactory,
         settings: ToolsSettings | None = None,
         *,
+        max_sessions: int = DEFAULT_MAX_SESSIONS,
         sleep: Sleep = asyncio.sleep,
         rng: random.Random | None = None,
         timer: Timer = monotonic_ms,
     ) -> None:
-        self._crm = crm
+        if max_sessions < 1:
+            raise ValueError("max_sessions must be at least 1")
+        self._crm_factory = crm_factory
+        self._max_sessions = max_sessions
+        self._crms: OrderedDict[str, MockCrm] = OrderedDict()
         self._settings = settings or ToolsSettings()
         self._sleep = sleep
         self._rng = rng or random.Random()
         self._timer = timer
         self._pins = PinAttemptTracker()
-        self._deps = ToolDeps(crm=crm, settings=self._settings, pins=self._pins)
         self._retry = RetryPolicy(
             max_retries=self._settings.max_retries,
             backoff_ms=self._settings.retry_backoff_ms,
@@ -162,9 +174,24 @@ class CrmToolRegistry:
         )
         self._tools = {definition.name: definition for definition in TOOL_DEFINITIONS}
 
-    @property
-    def crm(self) -> MockCrm:
-        return self._crm
+    def crm_for(self, session_id: str) -> MockCrm:
+        """The CRM of one conversation, seeded fresh on first use.
+
+        The least recently used session is dropped past max_sessions, so memory stays
+        bounded. An evicted conversation that comes back starts from the seed again.
+        """
+        crm = self._crms.get(session_id)
+        if crm is None:
+            crm = self._crm_factory()
+            self._crms[session_id] = crm
+            while len(self._crms) > self._max_sessions:
+                self._crms.popitem(last=False)
+        else:
+            self._crms.move_to_end(session_id)
+        return crm
+
+    def session_count(self) -> int:
+        return len(self._crms)
 
     def specs(self, session: SessionState) -> list[ToolSpec]:
         """The same six tools for every session, in a fixed order.
@@ -200,11 +227,12 @@ class CrmToolRegistry:
         return cancel_pending(session)
 
     def demo_accounts(self) -> list[DemoAccount]:
-        return self._crm.demo_accounts()
+        """The seeded scenarios, independent of any conversation's changes."""
+        return self._crm_factory().demo_accounts()
 
     def reset(self) -> None:
-        """Restore the seeded demo data and forget wrong PIN attempts."""
-        self._crm.reset()
+        """Drop every conversation's CRM state and forget wrong PIN attempts."""
+        self._crms.clear()
         self._pins.clear()
 
     # ------------------------------------------------------------------ pipeline
@@ -227,15 +255,18 @@ class CrmToolRegistry:
                 f"Invalid input for {name}. {describe_problems(exc)}. Fix the input and "
                 "call the tool again.",
             )
+        deps = ToolDeps(
+            crm=self.crm_for(ctx.session.session_id), settings=self._settings, pins=self._pins
+        )
         if definition.gate is not None:
-            refusal = definition.gate(call, ctx.session, self._deps)
+            refusal = definition.gate(call, ctx.session, deps)
             if refusal is not None:
                 return refusal
 
         ctx = replace(ctx, progress=_best_effort(ctx.progress))
         await ctx.progress(definition.opening(call, ctx), 0.2)
         await self._simulate_latency(definition, ctx.chaos)
-        return await self._run_with_retries(definition, call, ctx, run)
+        return await self._run_with_retries(definition, call, ctx, deps, run)
 
     async def _simulate_latency(self, definition: ToolDefinition, chaos: ChaosFlags) -> None:
         jitter = self._settings.latency_jitter
@@ -245,13 +276,13 @@ class CrmToolRegistry:
             await self._sleep(delay_ms / 1000.0)
 
     async def _run_with_retries(
-        self, definition: ToolDefinition, call: Any, ctx: ToolContext, run: _Run
+        self, definition: ToolDefinition, call: Any, ctx: ToolContext, deps: ToolDeps, run: _Run
     ) -> ToolResult:
         max_attempts = self._retry.max_attempts
         while True:
             run.attempts += 1
             try:
-                return await self._attempt(definition, call, ctx, run.attempts)
+                return await self._attempt(definition, call, ctx, deps, run.attempts)
             except UpstreamFailure as failure:
                 logger.warning(
                     "Tool %s attempt %d of %d failed with %s: %s",
@@ -274,7 +305,12 @@ class CrmToolRegistry:
                 await self._sleep(self._retry.delay_s(run.attempts, self._rng))
 
     async def _attempt(
-        self, definition: ToolDefinition, call: Any, ctx: ToolContext, attempt: int
+        self,
+        definition: ToolDefinition,
+        call: Any,
+        ctx: ToolContext,
+        deps: ToolDeps,
+        attempt: int,
     ) -> ToolResult:
         failure = injected_failure(ctx.chaos, definition.name, attempt)
         if failure is not None:
@@ -282,7 +318,7 @@ class CrmToolRegistry:
         budget_ms = self._settings.attempt_timeout_ms
         try:
             async with asyncio.timeout(budget_ms / 1000.0 if budget_ms else None):
-                return await definition.handler(call, ctx, self._deps)
+                return await definition.handler(call, ctx, deps)
         except TimeoutError as exc:
             raise UpstreamFailure(
                 ErrorCode.UPSTREAM_TIMEOUT, f"{definition.upstream} did not answer in time."
