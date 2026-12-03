@@ -588,3 +588,53 @@ describe("events after the fact", () => {
     expect(h.storage.get(STORAGE_KEYS.sessionId)).toBeNull();
   });
 });
+
+describe("voice support", () => {
+  it("tells listeners about every event of a turn", async () => {
+    const h = harness();
+    const types: string[] = [];
+    const unsubscribe = h.store.getState().subscribeEvents((event) => types.push(event.type));
+    await h.store.getState().send("What is the weather?", { channel: "voice" });
+    expect(types[0]).toBe("session");
+    expect(types).toContain("message.delta");
+    expect(types.at(-1)).toBe("turn.completed");
+    expect(h.requests[0]?.channel).toBe("voice");
+    expect(lastTurn(h).channel).toBe("voice");
+
+    unsubscribe();
+    const count = types.length;
+    await h.store.getState().send("Can I get a refund after three weeks?");
+    expect(types).toHaveLength(count);
+  });
+
+  it("reports the heard text instead of the received text when stopping", async () => {
+    const interrupt = vi.fn(async () => ({ interrupted: true }));
+    const h = harness({ speed: 1, overrides: { interrupt } });
+    const turn = h.store.getState().send("What is your refund policy?", { channel: "voice" });
+    await vi.waitFor(() => expect(lastTurn(h).assistant?.text).toBeTruthy(), { timeout: 5000 });
+    await h.store.getState().interruptSpeech("Refunds are");
+    await turn;
+    expect(interrupt).toHaveBeenCalledWith(h.store.getState().conversation.sessionId, {
+      turn_id: lastTurn(h).id,
+      heard_text: "Refunds are",
+    });
+  });
+
+  it("reports what was heard of a reply that already finished", async () => {
+    const interrupt = vi.fn(async () => ({ interrupted: true }));
+    const h = harness({ overrides: { interrupt } });
+    await h.store.getState().send("What is your refund policy?", { channel: "voice" });
+    await h.store.getState().interruptSpeech("Refunds are");
+    expect(interrupt).toHaveBeenCalledWith(h.store.getState().conversation.sessionId, {
+      turn_id: lastTurn(h).id,
+      heard_text: "Refunds are",
+    });
+  });
+
+  it("does nothing without a session", async () => {
+    const interrupt = vi.fn();
+    const h = harness({ overrides: { interrupt } });
+    await h.store.getState().interruptSpeech("anything");
+    expect(interrupt).not.toHaveBeenCalled();
+  });
+});

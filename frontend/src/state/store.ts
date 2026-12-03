@@ -84,13 +84,27 @@ export interface SendOptions {
   retryOf?: string;
 }
 
+export interface StopOptions {
+  heardText?: string | null;
+}
+
 export interface ChatActions {
   init(): Promise<void>;
   loadConfig(): Promise<void>;
   /** Send a message. Resolves when the turn has ended, however it ended. */
   send(text: string, options?: SendOptions): Promise<void>;
-  /** Stop the reply that is streaming. */
-  stop(): Promise<void>;
+  /**
+   * Stop the reply that is streaming. `heardText` overrides what the server is told the
+   * customer heard (voice passes the text actually spoken, not the text received).
+   */
+  stop(options?: StopOptions): Promise<void>;
+  /**
+   * Interrupt a spoken reply. Stops the stream when it is still running, otherwise reports
+   * what was heard of the last finished turn. Resolves when the server has been told.
+   */
+  interruptSpeech(heardText: string): Promise<void>;
+  /** Listen to every event of every stream, as the transport delivers it. Returns an unsubscribe. */
+  subscribeEvents(listener: (event: AgentEvent) => void): () => void;
   retry(turnId: string): Promise<void>;
   decide(action: PendingAction, decision: ActionDecision["decision"]): Promise<void>;
   newConversation(): void;
@@ -159,6 +173,7 @@ export function createChatStore(deps: ChatDeps): ChatStoreApi {
   let active: ActiveRun | null = null;
   let stopping: Promise<void> | null = null;
   let chaosRequest = 0;
+  const listeners = new Set<(event: AgentEvent) => void>();
   /** The flags the server last confirmed, restored if a save fails. */
   let confirmedChaos = DEFAULT_CHAOS;
 
@@ -175,6 +190,9 @@ export function createChatStore(deps: ChatDeps): ChatStoreApi {
         deps.storage.set(STORAGE_KEYS.sessionId, event.session_id);
       }
       dispatch({ type: "event", event });
+      for (const listener of [...listeners]) {
+        listener(event);
+      }
       // The server clears one-shot chaos flags after a turn. Mirror that locally.
       if (event.type === "turn.completed" && !get().chaos.sticky && chaosActive(get().chaos)) {
         confirmedChaos = DEFAULT_CHAOS;
@@ -341,7 +359,7 @@ export function createChatStore(deps: ChatDeps): ChatStoreApi {
         await runTurn(message, options);
       },
 
-      async stop() {
+      async stop(options = {}) {
         const run = active;
         if (run === null || stopping) {
           return;
@@ -358,7 +376,8 @@ export function createChatStore(deps: ChatDeps): ChatStoreApi {
             if (sessionId !== null) {
               await deps.api.interrupt(sessionId, {
                 turn_id: turn?.acknowledged ? turn.id : null,
-                heard_text: turn?.assistant?.text ?? null,
+                heard_text:
+                  options.heardText !== undefined ? options.heardText : (turn?.assistant?.text ?? null),
               });
               // Give the server a moment to close the stream with the final message and trace.
               let timer: ReturnType<typeof setTimeout> | undefined;
@@ -388,6 +407,30 @@ export function createChatStore(deps: ChatDeps): ChatStoreApi {
           stopping = null;
         });
         await stopping;
+      },
+
+      async interruptSpeech(heardText) {
+        if (active !== null) {
+          await get().stop({ heardText });
+          return;
+        }
+        const { conversation } = get();
+        const last = conversation.turns.at(-1);
+        if (conversation.sessionId === null || !last?.acknowledged) {
+          return;
+        }
+        try {
+          await deps.api.interrupt(conversation.sessionId, { turn_id: last.id, heard_text: heardText });
+        } catch {
+          // Best effort: the reply was already complete, only its stored length is at stake.
+        }
+      },
+
+      subscribeEvents(listener) {
+        listeners.add(listener);
+        return () => {
+          listeners.delete(listener);
+        };
       },
 
       async retry(turnId) {
