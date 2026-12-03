@@ -50,6 +50,9 @@ and abort the request.
 
 Every event carries `seq` (increasing by one per stream), `ts` (epoch milliseconds), and
 `turn_id` (null only on `session`).
+The agent runner sets `turn_id`. The transport that owns the stream (the SSE response or
+the voice WebSocket) stamps `seq` and `ts` with `app.core.events.EventStamper`, so
+heartbeats share one sequence with the runner's events.
 
 1. `session`: always first.
 2. `turn.started`: carries the stored user message.

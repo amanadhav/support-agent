@@ -32,8 +32,8 @@ from .domain import (
 
 
 class EventBase(ContractModel):
-    seq: int = 0  # increases by one per event within a stream, stamped by the emitter
-    ts: float = 0.0  # unix epoch milliseconds, stamped by the emitter
+    seq: int = 0  # increases by one per event within a stream, stamped by the transport
+    ts: float = 0.0  # unix epoch milliseconds, stamped by the transport
     turn_id: str | None = None
 
 
