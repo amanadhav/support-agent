@@ -10,13 +10,13 @@ FROM python:${PYTHON_VERSION}-slim AS builder
 COPY --from=ghcr.io/astral-sh/uv:0.8 /uv /uvx /bin/
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
+    UV_NO_CACHE=1 \
     UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
 
 # Dependencies first, so this layer is reused until the lockfile changes.
 COPY pyproject.toml uv.lock* ./
-RUN --mount=type=cache,target=/root/.cache/uv \
-    if [ -f uv.lock ]; then \
+RUN if [ -f uv.lock ]; then \
         uv sync --frozen --no-dev --no-install-project; \
     else \
         echo "uv.lock not found, resolving without a lockfile" >&2; \
