@@ -172,6 +172,7 @@ class _Turn:
     text: str = ""  # reply text emitted so far, since the last reset
     delivered: str = ""  # reply text the consumer actually handed to the client
     model_answer: bool = False  # the final text is the agent model's own answer
+    ticket_opened: bool = False  # a ticket was created this turn, by the model or the runner
     degraded_recorded: bool = False
     interrupted: bool = False
     heard_text: str | None = None
@@ -333,6 +334,7 @@ class AgentOrchestrator:
             return
         if await self._reason(turn):
             await self._verify(turn)
+            await self._escalate_uncited(turn)
         else:
             self._skip_verification(turn, "no model answer to check")
 
@@ -742,6 +744,7 @@ class AgentOrchestrator:
         if result.action_outcome is not None:
             turn.emit(ActionResult(turn_id=turn_id, **result.action_outcome.model_dump()))
         if result.ticket is not None:
+            turn.ticket_opened = True
             turn.emit(EscalationEvent(turn_id=turn_id, ticket=result.ticket))
             if turn.status == "completed":
                 turn.status = "escalated"
@@ -757,6 +760,41 @@ class AgentOrchestrator:
             return result.ticket.ticket_id
         ticket_id = result.data.get("ticket_id")
         return ticket_id if isinstance(ticket_id, str) and ticket_id else None
+
+    async def _escalate_uncited(self, turn: _Turn) -> None:
+        """Backstop for policy questions the passages do not answer.
+
+        Retrieval confidence for an in-domain question the corpus does not answer usually
+        lands in the medium band, so the gate lets it through. When the model's answer then
+        cites no passage and nobody opened a ticket, the answer is not grounded in policy:
+        open a ticket and tell the customer, instead of leaving only an offer. Spoken
+        answers count as citing every passage, see `_citations`. When policy search is down
+        there are no passages to judge against, and the retrieval fallback already tells the
+        model to offer a ticket.
+        """
+        if (
+            turn.category != "policy_question"
+            or turn.retrieval is None
+            or not turn.model_answer
+            or turn.ticket_opened
+            or self._citations(turn, turn.text)
+        ):
+            return
+        summary = (
+            f"Customer asked: {redact_text(turn.request.text)[:300]} The answer cited no "
+            "support policy passage, so the assistant could not confirm it."
+        )
+        ticket_id = await self._escalate(turn, "No support policy covers this question", summary)
+        if ticket_id is not None:
+            self._guardrail(
+                turn,
+                "low_confidence",
+                "escalated",
+                "The policy answer cited no passage, so the question was escalated",
+            )
+            turn.status = "escalated"
+        separator = " " if turn.request.channel == "voice" else "\n\n"
+        self._delta(turn, separator + prompts.uncovered_policy_sentence(ticket_id))
 
     # ------------------------------------------------------------------ FALLBACK
 
@@ -804,9 +842,11 @@ class AgentOrchestrator:
             )
         )
         if quote:
-            passage = _clip(turn.passages[0].text.strip(), _DEGRADED_PASSAGE_CHARS)
+            index = _best_passage(turn.passages)
+            passage = _excerpt(turn.passages[index].text, _DEGRADED_PASSAGE_CHARS)
             voice = turn.request.channel == "voice"
-            self._reply(turn, prompts.degraded_passage_reply(passage, voice=voice))
+            reply = prompts.degraded_passage_reply(passage, marker=index + 1, voice=voice)
+            self._reply(turn, reply)
         else:
             self._reply(turn, prompts.DEGRADED_APOLOGY)
 
@@ -1080,6 +1120,26 @@ def _clip(text: str, limit: int) -> str:
     if len(text) <= limit:
         return text
     return text[: limit - 3].rstrip() + "..."
+
+
+def _best_passage(passages: list[RetrievedChunk]) -> int:
+    """Index of the top ranked passage, the one to quote without a model."""
+    return min(range(len(passages)), key=lambda index: passages[index].rank)
+
+
+def _excerpt(text: str, limit: int) -> str:
+    """A trimmed excerpt that ends on a line, sentence, or word boundary."""
+    text = "\n".join(line.rstrip() for line in text.strip().splitlines())
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    if len(text) <= limit:
+        return text
+    head = text[: limit - 3]
+    for boundary in ("\n", ". "):
+        cut = head.rfind(boundary)
+        if cut >= limit // 2:
+            return head[: cut + 1].rstrip()
+    cut = head.rfind(" ")
+    return (head[:cut] if cut > 0 else head).rstrip() + "..."
 
 
 def _prompt_trace(request: LLMRequest) -> PromptTrace:
