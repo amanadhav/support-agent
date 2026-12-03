@@ -1,8 +1,9 @@
 # Architecture
 
 Nimbus Support Agent is a customer support AI agent for a fictional SaaS, Nimbus Cloud.
-One agent "brain" on the backend serves two channels, streaming chat and live voice, and
-shares one session memory between them.
+One agent "brain" on the backend serves two channels, streaming chat and voice, and
+shares one session memory between them. Voice runs on the browser's own speech engine and
+reaches the backend over the same streaming endpoint as chat.
 
 ## System overview
 
@@ -11,11 +12,11 @@ shares one session memory between them.
  +--------------------------------+   POST /api/chat/stream (SSE)   +--------------------------------------+
  | Chat panel   (message stream)  | ------------------------------> | AgentRunner (explicit state machine) |
  | Step timeline (live status)    | <----- AgentEvent stream ------ |  INTAKE > INTENT > RETRIEVE > GATE   |
- | Voice dock   (waveform,        |                                 |   > REASON (tool loop) > VERIFY      |
- |   transcript, barge-in)        |   WS /ws/voice (duplex)         |   > FINALIZE      (any > FALLBACK)   |
- | Observability drawer (traces,  | <-----------------------------> |                                      |
- |   latency, tokens, cost)       |   same AgentEvent objects       | SessionStore (shared chat + voice)   |
- +--------------------------------+                                 +-----+------------+-----------+-------+
+ | Voice dock   (Web Speech API,  |  POST /api/sessions/{id}/       |   > REASON (tool loop) > VERIFY      |
+ |   waveform, barge-in)          |       interrupt {heard_text}    |   > FINALIZE      (any > FALLBACK)   |
+ | Observability drawer (traces,  | ------------------------------> |                                      |
+ |   latency, tokens, cost)       |   voice turns use the same      | SessionStore (shared chat + voice)   |
+ +--------------------------------+   stream with channel "voice"   +-----+------------+-----------+-------+
                                                                           |            |           |
                                                   LLM gateway (retries, <-+   Retriever+   Tool registry
                                                   breaker, fallback chain)    (Qdrant, hybrid)  (mock CRM)
@@ -59,7 +60,6 @@ wires concrete implementations together.
 | `backend/app/sessions/` | Session stores, locks, history window utilities | contracts, core |
 | `backend/app/observability/` | Trace builder, trace store, cost roll-ups | contracts, core |
 | `backend/app/agent/` | State machine, prompts, guardrails, degraded mode | contracts, core (others through protocols) |
-| `backend/app/voice/` | Voice WebSocket session, speech provider adapters | contracts, core |
 | `backend/app/api/` | FastAPI routes, SSE framing, error mapping | contracts, core |
 | `backend/app/container.py` | Composition root | everything |
 | `backend/data/policies/` | Knowledge base (markdown with frontmatter) | n/a |
@@ -73,9 +73,10 @@ wires concrete implementations together.
    protocol event, guardrails are plain code that can be unit tested, and the whole loop
    stays readable. The model is autonomous inside REASON (it picks tools and order), and
    boxed in by deterministic gates around it.
-2. **One brain, two channels.** Chat (SSE) and voice (WebSocket) both call
-   `AgentRunner.run_turn`. Session memory is server-side and channel agnostic, so a
-   conversation can move between typing and talking mid-flow.
+2. **One brain, two channels.** Chat and voice both call `AgentRunner.run_turn` through
+   `POST /api/chat/stream`; voice turns set `channel: "voice"`. Session memory is
+   server-side and channel agnostic, so a conversation can move between typing and talking
+   mid-flow.
 3. **Retrieve before reasoning.** One local embedding per turn lets the confidence gate run
    before any agent tokens are spent, and the model always has passages in context. A
    search tool stays available for tier-targeted lookups mid-reasoning.
@@ -90,9 +91,15 @@ wires concrete implementations together.
    circuit breaker per provider, a fallback chain across models and providers, and a final
    degraded mode that needs no model at all. Tools retry transient failures and report
    structured errors the model can explain.
-7. **Voice has two engines behind one protocol.** The browser engine (Web Speech API)
-   needs no keys. The server engine streams audio through hosted speech services when keys
-   are configured. Both use the same WebSocket messages and the same interruption path.
+7. **Voice ships as a browser engine only.** Speech recognition and synthesis use the Web
+   Speech API, the waveform comes from Web Audio, and barge-in is detected in the browser.
+   The backend never sees audio: a final transcript is just a chat message with
+   `channel: "voice"`, and an interruption is `POST /api/sessions/{id}/interrupt` with the
+   `heard_text` the customer actually heard. This needs no keys and adds no server audio
+   path. A hosted speech pipeline (duplex WebSocket, server side speech to text and text to
+   speech) was designed but is not built. Its event types (`voice.ready`, `voice.state`,
+   `transcript`, `tts.audio.start`, `tts.audio.end`) and `VoiceCapabilities.server` stay in
+   the frozen contract as reserved for a future hosted engine, and nothing emits them.
 8. **Everything runs offline.** `LLM_PROVIDER=mock` swaps in a deterministic stand-in model
    and tests use a hashing embedder, so CI and UI work need no keys and no network.
 
@@ -108,10 +115,9 @@ prefix:
 | `LLM_` | llm (provider chain, models, timeouts, retries) |
 | `RAG_` | rag (embedding provider, chunking, thresholds, top k) |
 | `TOOLS_` | tools (latency simulation, retry policy) |
-| `VOICE_` | voice (engine, speech models) |
 
 Standard vendor names are used unprefixed: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`,
-`OPENAI_BASE_URL`, `DEEPGRAM_API_KEY`, `QDRANT_URL`, `QDRANT_API_KEY`.
+`OPENAI_BASE_URL`, `QDRANT_URL`, `QDRANT_API_KEY`.
 
 ## Local ports
 
