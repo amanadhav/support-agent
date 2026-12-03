@@ -303,6 +303,17 @@
     background: none;
     padding: 0;
   }
+  /* The streaming caret sits at the end of the last block, so it follows the text. */
+  .reply[data-streaming] > :last-child::after {
+    content: "";
+    display: inline-block;
+    width: 2px;
+    height: 1.05em;
+    margin-left: 2px;
+    transform: translateY(0.2em);
+    background: var(--accent);
+    animation: var(--animate-caret);
+  }
   .reply blockquote {
     border-inline-start: 2px solid var(--line-strong);
     padding-inline-start: 0.875rem;
