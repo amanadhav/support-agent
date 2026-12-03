@@ -631,6 +631,36 @@ describe("voice support", () => {
     });
   });
 
+  it("shows a finished reply as interrupted once the server cut it to what was heard", async () => {
+    const h = harness();
+    await h.store.getState().send("What is your refund policy?", { channel: "voice" });
+    const full = lastTurn(h).assistant?.text ?? "";
+    expect(lastTurn(h).assistant?.interrupted).toBe(false);
+    const snapshot = await h.api.getSession(h.store.getState().conversation.sessionId ?? "");
+    const stored = snapshot?.transcript.at(-1);
+    const cut = stored ? { ...stored, text: "Refunds", interrupted: true } : null;
+    const getSession = vi.fn(async () =>
+      snapshot && cut ? { ...snapshot, transcript: [...snapshot.transcript.slice(0, -1), cut] } : null,
+    );
+    Object.assign(h.api, { interrupt: vi.fn(async () => ({ interrupted: true })), getSession });
+
+    await h.store.getState().interruptSpeech("Refunds");
+
+    expect(full.length).toBeGreaterThan("Refunds".length);
+    expect(lastTurn(h).assistant).toMatchObject({ text: "Refunds", interrupted: true });
+  });
+
+  it("leaves a finished reply alone when the server did not cut it", async () => {
+    const h = harness();
+    await h.store.getState().send("What is your refund policy?", { channel: "voice" });
+    const before = lastTurn(h).assistant;
+    Object.assign(h.api, { interrupt: vi.fn(async () => ({ interrupted: false })) });
+
+    await h.store.getState().interruptSpeech("Refunds");
+
+    expect(lastTurn(h).assistant).toEqual(before);
+  });
+
   it("does nothing without a session", async () => {
     const interrupt = vi.fn();
     const h = harness({ overrides: { interrupt } });

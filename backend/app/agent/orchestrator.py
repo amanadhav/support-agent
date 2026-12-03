@@ -89,7 +89,12 @@ from app.core.clock import utc_now
 from app.core.ids import new_id
 from app.core.redact import redact_payload, redact_text
 from app.observability import TraceBuilder, apply_turn_totals
-from app.sessions import drop_dangling_tool_use, trim_history, truncate_to_heard
+from app.sessions import (
+    drop_dangling_tool_use,
+    interrupt_finished_reply,
+    trim_history,
+    truncate_to_heard,
+)
 
 from . import prompts
 from .judges import (
@@ -262,7 +267,14 @@ class AgentOrchestrator:
         self, session_id: str, *, turn_id: str | None = None, heard_text: str | None = None
     ) -> bool:
         turn = self._active.get(session_id)
-        if turn is None or (turn_id is not None and turn_id != turn.turn_id):
+        if turn is None:
+            # Voice: the reply finished streaming before the customer finished hearing it.
+            if heard_text is None:
+                return False
+            return await interrupt_finished_reply(
+                self._sessions, session_id, heard_text, turn_id=turn_id
+            )
+        if turn_id is not None and turn_id != turn.turn_id:
             return False
         turn.heard_text = heard_text
         turn.interrupted = True

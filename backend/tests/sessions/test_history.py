@@ -21,6 +21,8 @@ from app.contracts.domain import (
     ToolUseBlock,
 )
 from app.sessions import (
+    apply_late_interruption,
+    cut_at_heard,
     drop_dangling_tool_use,
     is_turn_start,
     message_chars,
@@ -29,6 +31,7 @@ from app.sessions import (
     trim_history,
     truncate_to_heard,
 )
+from app.sessions.history import LATE_INTERRUPTION_MARKER, NOTHING_HEARD_MARKER
 
 NOW = datetime(2026, 3, 1, 12, 0, tzinfo=UTC)
 
@@ -356,3 +359,101 @@ def test_snapshot_is_independent_of_the_state() -> None:
 
 def test_every_snapshot_field_exists_on_the_state() -> None:
     assert set(SessionSnapshot.model_fields) <= set(SessionState.model_fields)
+
+
+# --------------------------------------------------------------------------- late interruption
+
+
+def finished_voice_turn(text: str, *, citations: list[Citation] | None = None) -> SessionState:
+    question = DisplayMessage(
+        id="msg_q",
+        role="user",
+        text="Can I get a refund?",
+        channel=Channel.VOICE,
+        turn_id="turn_1",
+        created_at=NOW,
+    )
+    answer = reply(text, citations=citations).model_copy(update={"channel": Channel.VOICE})
+    return new_state(
+        transcript=[question, answer],
+        history=tool_turn("Can I get a refund?", "call_1", text),
+    )
+
+
+def test_cut_at_heard_ignores_markdown_citations_case_and_punctuation() -> None:
+    text = "**Yes.** Pro plans [1] can be refunded within *30 days*, see [the guide](http://x/y)."
+    assert cut_at_heard(text, "yes pro plans can be") == "**Yes.** Pro plans [1] can be"
+    assert cut_at_heard(text, "Yes. Pro plans can be ref") == "**Yes.** Pro plans [1] can be ref"
+    assert cut_at_heard(text, "") == ""
+    assert (
+        cut_at_heard(text, "Yes. Pro plans can be refunded within 30 days, see the guide.") is None
+    )
+    assert cut_at_heard(text, "Your refund is approved") is None
+    assert cut_at_heard("Short.", "Short. And more") is None
+
+
+def test_late_interruption_truncates_the_finished_reply_and_marks_history() -> None:
+    state = finished_voice_turn("Refunds are available within 30 days of purchase.")
+
+    stored = apply_late_interruption(state, "Refunds are available", turn_id="turn_1")
+
+    assert stored is not None and stored.interrupted is True
+    assert stored.text == "Refunds are available"
+    assert state.transcript[-1] == stored
+    assert state.history[-1] == assistant(f"Refunds are available {LATE_INTERRUPTION_MARKER}")
+    assert state.history[:-1] == tool_turn("Can I get a refund?", "call_1", "x")[:-1]
+    assert drop_dangling_tool_use(state.history) == state.history
+
+
+def test_late_interruption_with_nothing_heard_keeps_an_empty_interrupted_reply() -> None:
+    state = finished_voice_turn("Refunds are available within 30 days.")
+
+    stored = apply_late_interruption(state, "", turn_id="turn_1")
+
+    assert stored is not None and stored.text == "" and stored.interrupted
+    assert len(state.transcript) == 2
+    assert state.history[-1] == assistant(NOTHING_HEARD_MARKER)
+
+
+def test_late_interruption_keeps_only_citations_that_survive() -> None:
+    citations = [
+        Citation(n=1, chunk_id="c1", doc_id="d1", title="Refunds", section="Windows"),
+        Citation(n=2, chunk_id="c2", doc_id="d2", title="Pro guide", section="Billing"),
+    ]
+    state = finished_voice_turn(
+        "Refunds take 30 days [1]. Duplicates are reversed [2].", citations=citations
+    )
+
+    stored = apply_late_interruption(state, "Refunds take 30 days. Duplicates", turn_id="turn_1")
+
+    assert stored is not None
+    assert [c.n for c in stored.citations] == [1]
+
+
+def test_late_interruption_refuses_what_does_not_fit() -> None:
+    text = "Refunds are available within 30 days."
+    for heard, turn_id in [
+        ("Refunds are", "turn_other"),  # not the latest turn
+        ("Your refund is approved", "turn_1"),  # not what was said
+        (text, "turn_1"),  # heard it all
+        ("Refunds are available within 30 days. Also approved.", "turn_1"),  # longer
+    ]:
+        state = finished_voice_turn(text)
+        before = state.model_copy(deep=True)
+        assert apply_late_interruption(state, heard, turn_id=turn_id) is None
+        assert state == before
+
+
+def test_late_interruption_only_touches_the_latest_turn() -> None:
+    state = finished_voice_turn("Refunds are available within 30 days.")
+    state.transcript.append(
+        DisplayMessage(
+            id="msg_next",
+            role="user",
+            text="And for Pro?",
+            channel=Channel.VOICE,
+            turn_id="turn_2",
+            created_at=NOW,
+        )
+    )
+    assert apply_late_interruption(state, "Refunds are") is None

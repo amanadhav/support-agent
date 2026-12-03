@@ -9,6 +9,7 @@ import type {
   Channel,
   Citation,
   CustomerContext,
+  DisplayMessage,
   FallbackRecord,
   GuardrailRecord,
   LLMCallRecord,
@@ -185,6 +186,11 @@ export type ConversationAction =
   | { type: "request.failed"; error: TurnError }
   /** The customer pressed stop. */
   | { type: "request.aborted" }
+  /**
+   * A spoken reply that had already finished was cut short by the customer. `message` is
+   * the stored (truncated) reply when the server returned it, otherwise only the flag is set.
+   */
+  | { type: "assistant.interrupted"; turnId: string; message: DisplayMessage | null }
   | { type: "session.restored"; snapshot: SessionSnapshot; traces: Trace[] }
   | { type: "traces.merged"; traces: Trace[] }
   | { type: "banner.dismissed" }
