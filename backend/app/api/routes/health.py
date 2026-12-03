@@ -58,7 +58,7 @@ def build_router(container: Container) -> APIRouter:
             version=settings.version,
             mock_llm=_is_mock(container.llm, llm),
             llm=llm,
-            rag=await _rag_info(container.retriever),
+            rag=container.rag_info or await _rag_info(container.retriever),
             voice=container.voice_capabilities,
             chaos_enabled=settings.chaos_enabled,
             demo_accounts=container.demo_accounts,

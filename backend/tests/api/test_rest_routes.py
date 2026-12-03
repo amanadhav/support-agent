@@ -5,7 +5,7 @@ from fastapi import APIRouter, FastAPI
 
 from app.api import create_app
 from app.container import Container
-from app.contracts.api import ConfigResponse, HealthResponse, SessionSnapshot
+from app.contracts.api import ConfigResponse, HealthResponse, RagInfo, SessionSnapshot
 from app.contracts.events import AgentEvent
 
 from .support import POLICY, parse_sse
@@ -69,6 +69,24 @@ async def test_config_degrades_without_llm_retriever_and_tools(client: httpx.Asy
     assert config.rag is None
     assert config.chaos_enabled is True
     assert config.demo_accounts
+
+
+async def test_config_reports_the_rag_info_of_the_container(
+    client: httpx.AsyncClient, container: Container
+) -> None:
+    container.rag_info = RagInfo(
+        strategy="hybrid",
+        embedding_model="text-embedding-3-small",
+        top_k=5,
+        high_threshold=0.6,
+        low_threshold=0.3,
+        documents=4,
+        chunks=40,
+    )
+
+    config = ConfigResponse.model_validate((await client.get("/api/config")).json())
+
+    assert config.rag == container.rag_info
 
 
 async def test_session_lifecycle(client: httpx.AsyncClient) -> None:
