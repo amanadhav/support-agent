@@ -425,13 +425,14 @@ class AgentOrchestrator:
         recent = [(m.role, m.text) for m in earlier]
         start = trace.elapsed_ms()
         try:
-            result, record = await self._llm.structured(
-                intent_request(text, recent), IntentResult, chaos=turn.chaos
-            )
+            async with asyncio.timeout(self._settings.intent_timeout_s):
+                result, record = await self._llm.structured(
+                    intent_request(text, recent), IntentResult, chaos=turn.chaos
+                )
             self._record_llm(turn, record, start)
             detail = result.category
         except Exception as exc:
-            logger.warning("intent call failed, using keywords: %s", exc)
+            logger.warning("intent call failed, using keywords: %r", exc)
             previous = next((m.text for m in reversed(earlier) if m.role == "user"), None)
             result = classify_by_keywords(text, previous)
             detail = f"{result.category} (keyword fallback)"

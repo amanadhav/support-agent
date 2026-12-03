@@ -17,6 +17,9 @@ class AgentSettings(ModuleSettings):
     history_max_messages: int = Field(default=30, ge=2)
     history_max_chars: int = Field(default=24_000, ge=1_000)
     agent_max_tokens: int = Field(default=1024, ge=64)
+    # The intent call runs before anything the customer sees. Past this budget the turn
+    # goes on with the keyword classifier instead of waiting on a slow fast-model call.
+    intent_timeout_s: float = Field(default=3.0, gt=0)
     # Characters of passage text kept in retrieval events. The trace keeps full text.
     passage_preview_chars: int = Field(default=240, ge=40)
     # Post-answer grounding check. Off skips the extra fast-model call per answer.

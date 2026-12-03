@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from typing import Any
 
@@ -499,6 +500,26 @@ async def test_intent_failure_falls_back_to_keywords(make_harness: MakeHarness) 
     assert_contract(events)
     assert steps(events)["intent"].detail == "policy_question (keyword fallback)"
     assert harness.retriever.calls[0]["query"] == "What is your refund policy?"
+
+
+async def test_slow_intent_call_falls_back_to_keywords(make_harness: MakeHarness) -> None:
+    gateway = ScriptedGateway([answer(GROUNDED)])
+    scripted = gateway.structured
+
+    async def slow_intent(request: Any, schema: Any, *, chaos: Any = None) -> Any:
+        if request.purpose == "intent":
+            await asyncio.Event().wait()
+        return await scripted(request, schema, chaos=chaos)
+
+    gateway.structured = slow_intent  # type: ignore[method-assign]
+    settings = AgentSettings(_env_file=None, intent_timeout_s=0.05)
+    harness = make_harness(gateway, settings=settings)
+
+    events = await harness.run("What is your refund policy?")
+
+    assert_contract(events)
+    assert steps(events)["intent"].detail == "policy_question (keyword fallback)"
+    assert events[-1].status == "completed"
 
 
 async def test_unexpected_exception_fails_the_turn_safely(make_harness: MakeHarness) -> None:
