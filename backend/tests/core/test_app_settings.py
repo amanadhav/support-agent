@@ -31,7 +31,7 @@ def test_defaults_match_the_documented_behaviour() -> None:
     assert settings.sessions_db_path == BACKEND_DIR / "data" / "sessions.db"
     assert settings.chaos_enabled is True
     assert settings.heartbeat_seconds == 15.0
-    assert settings.runner == "fixture"
+    assert settings.runner == "agent"
     assert settings.fixture_speed == 1.0
     assert settings.version
 
