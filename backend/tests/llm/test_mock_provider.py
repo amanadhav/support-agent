@@ -416,7 +416,8 @@ async def structured_value(req: LLMRequest, provider: MockProvider | None = None
 
 
 async def test_default_structured_answer_satisfies_the_schema() -> None:
-    req = request([user("hi")], tools=[], response_schema=SCHEMA, purpose="intent")
+    # A purpose nobody registers: the agent registers "intent" process-wide when it is wired.
+    req = request([user("hi")], tools=[], response_schema=SCHEMA, purpose="unregistered")
 
     value = await structured_value(req)
 

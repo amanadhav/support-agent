@@ -24,7 +24,7 @@ def app_settings(monkeypatch: pytest.MonkeyPatch) -> AppSettings:
     for name in list(os.environ):
         if name.upper().startswith("APP_"):
             monkeypatch.delenv(name)
-    return AppSettings(_env_file=None, env="test", fixture_speed=0)
+    return AppSettings(_env_file=None, env="test", runner="fixture", fixture_speed=0)
 
 
 @pytest.fixture
