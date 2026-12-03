@@ -2,8 +2,9 @@
 
 import { CircleAlert, X } from "lucide-react";
 import { Tooltip } from "radix-ui";
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef } from "react";
 
+import { VoiceMode } from "@/components/voice/voice-dock";
 import { Inspector, INSPECTOR_TITLE_ID } from "@/components/drawer/inspector";
 import { Button } from "@/components/ui/button";
 import { selectIsBusy } from "@/state/store";
@@ -35,7 +36,7 @@ function Banner() {
   );
 }
 
-function Console({ voiceSlot }: { voiceSlot?: ReactNode }) {
+function Console() {
   const init = useChat((state) => state.init);
   const customer = useChat((state) => state.conversation.customer);
   const degraded = useChat((state) => state.conversation.degraded);
@@ -82,7 +83,17 @@ function Console({ voiceSlot }: { voiceSlot?: ReactNode }) {
         <div className="flex min-h-0 flex-1">
           <main className="flex min-w-0 flex-1 flex-col">
             <Conversation empty={<EmptyState />} />
-            <Composer busy={busy} onSend={(text) => void send(text)} onStop={() => void stop()} voiceSlot={voiceSlot} />
+            <VoiceMode>
+              {({ toggle, dock, voice }) => (
+                <Composer
+                  busy={busy}
+                  onSend={(text) => void send(text)}
+                  onStop={() => (voice.on ? voice.stop() : void stop())}
+                  voiceSlot={toggle}
+                  voiceDock={dock}
+                />
+              )}
+            </VoiceMode>
           </main>
           <Inspector open={drawerOpen} onClose={closeDrawer} />
         </div>
@@ -91,16 +102,11 @@ function Console({ voiceSlot }: { voiceSlot?: ReactNode }) {
   );
 }
 
-export interface ChatAppProps {
-  /** Mounted inside the composer. The voice channel plugs in here. */
-  voiceSlot?: ReactNode;
-}
-
-/** The whole console: header, conversation, composer, and the observability drawer. */
-export function ChatApp({ voiceSlot }: ChatAppProps) {
+/** The whole console: header, conversation, composer with voice mode, and the observability drawer. */
+export function ChatApp() {
   return (
     <ChatStoreProvider>
-      <Console voiceSlot={voiceSlot} />
+      <Console />
     </ChatStoreProvider>
   );
 }

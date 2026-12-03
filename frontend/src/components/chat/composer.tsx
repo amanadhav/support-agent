@@ -21,10 +21,12 @@ export interface ComposerProps {
    * so the voice channel can plug in without touching this component.
    */
   voiceSlot?: ReactNode;
+  /** The voice panel: shown above the message box while voice mode is on. */
+  voiceDock?: ReactNode;
 }
 
 /** The message box. Enter sends, Shift+Enter adds a line, and a stop button replaces send mid-reply. */
-export function Composer({ busy, onSend, onStop, voiceSlot }: ComposerProps) {
+export function Composer({ busy, onSend, onStop, voiceSlot, voiceDock }: ComposerProps) {
   const [draft, setDraft] = useState("");
   const field = useRef<HTMLTextAreaElement>(null);
 
@@ -65,6 +67,7 @@ export function Composer({ busy, onSend, onStop, voiceSlot }: ComposerProps) {
       className="mx-auto w-full max-w-3xl px-4 pb-4 sm:px-6"
     >
       <div className="rounded-2xl border border-line-strong bg-surface shadow-pop focus-within:border-accent">
+        {voiceDock}
         <label htmlFor="message" className="sr-only">
           Message
         </label>
