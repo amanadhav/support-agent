@@ -12,14 +12,23 @@ interface Item {
   state: ItemState;
   /** Characters of `text` spoken so far, from boundary events. */
   reached: number;
+  startedAt?: number;
 }
 
 /** How many finished sentences still count as "currently being spoken" for the echo guard. */
 const ECHO_TAIL = 2;
+/**
+ * Speaking rate used when the voice sends no word boundary events (network voices in
+ * Chrome do not): how far a sentence got is then estimated from the time it has played.
+ */
+const CHARS_PER_SECOND = 14;
 
 export class SpokenTracker {
   private items: Item[] = [];
   private nextId = 1;
+  private boundariesSeen = false;
+
+  constructor(private readonly now: () => number = Date.now) {}
 
   enqueue(text: string): number {
     const id = this.nextId++;
@@ -35,12 +44,16 @@ export class SpokenTracker {
     const item = this.find(id);
     if (item) {
       item.state = "speaking";
+      item.startedAt = this.now();
     }
   }
 
   /** The synthesiser reached `charIndex` of the sentence (a word boundary event). */
   boundary(id: number, charIndex: number): void {
     const item = this.find(id);
+    if (charIndex > 0) {
+      this.boundariesSeen = true;
+    }
     if (item) {
       item.reached = Math.max(item.reached, Math.min(charIndex, item.text.length));
     }
@@ -60,7 +73,7 @@ export class SpokenTracker {
       if (item.state === "done") {
         return [item];
       }
-      const partial = item.text.slice(0, item.reached).trim();
+      const partial = item.text.slice(0, this.reachedOf(item)).trim();
       return partial === "" ? [] : [{ ...item, text: partial, state: "done" as const, reached: partial.length }];
     });
   }
@@ -78,7 +91,7 @@ export class SpokenTracker {
   /** The text the customer has heard so far, in order. */
   heardText(): string {
     return this.items
-      .map((item) => (item.state === "done" ? item.text : item.state === "speaking" ? item.text.slice(0, item.reached) : ""))
+      .map((item) => (item.state === "done" ? item.text : item.state === "speaking" ? item.text.slice(0, this.reachedOf(item)) : ""))
       .filter((part) => part.trim() !== "")
       .join(" ")
       .replace(/\s+/g, " ")
@@ -90,6 +103,18 @@ export class SpokenTracker {
     const done = this.items.filter((item) => item.state === "done").slice(-ECHO_TAIL);
     const live = this.items.filter((item) => item.state !== "done");
     return [...done, ...live].map((item) => item.text).join(" ");
+  }
+
+  /** Characters of a sentence spoken so far: from boundary events, else from elapsed time. */
+  private reachedOf(item: Item): number {
+    if (this.boundariesSeen || item.state !== "speaking" || item.startedAt === undefined) {
+      return item.reached;
+    }
+    const estimate = Math.floor(((this.now() - item.startedAt) / 1000) * CHARS_PER_SECOND);
+    if (estimate >= item.text.length) {
+      return item.text.length;
+    }
+    return Math.max(item.reached, item.text.lastIndexOf(" ", estimate), 0);
   }
 
   private find(id: number): Item | undefined {

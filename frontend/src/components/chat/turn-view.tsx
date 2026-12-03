@@ -68,13 +68,19 @@ export function TurnView({ turn, pendingAction, resolvedActions, busy, onDecide,
             assistant.interrupted ? "border-dashed border-line-strong" : "border-line",
           )}
         >
-          <div className="reply" data-streaming={assistant.streaming || undefined}>
-            <Markdown text={assistant.text} citations={assistant.citations} hits={turn.retrieval?.hits} />
-          </div>
+          {assistant.text !== "" || !assistant.interrupted ? (
+            <div className="reply" data-streaming={assistant.streaming || undefined}>
+              <Markdown text={assistant.text} citations={assistant.citations} hits={turn.retrieval?.hits} />
+            </div>
+          ) : null}
           {assistant.interrupted || voiceTurn ? (
             <p className="mt-2 flex items-center gap-2">
               {voiceTurn ? <VoiceMark className="text-fg-subtle" /> : null}
-              {assistant.interrupted ? <Badge tone="warning">Stopped before finishing</Badge> : null}
+              {assistant.interrupted ? (
+                <Badge tone="warning">
+                  {assistant.text === "" ? "Stopped before the reply started" : "Stopped before finishing"}
+                </Badge>
+              ) : null}
             </p>
           ) : null}
         </div>

@@ -25,51 +25,70 @@ function coverage(items: readonly string[], has: (item: string) => boolean): num
   return items.length === 0 ? 0 : items.filter(has).length / items.length;
 }
 
-/** Edit distance of at most one, for recogniser slips such as "plans" for "plan". */
-function nearlyEqual(a: string, b: string): boolean {
+function editDistance(a: string, b: string): number {
+  let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+  for (let i = 1; i <= a.length; i += 1) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j += 1) {
+      const swap = (previous[j - 1] as number) + (a[i - 1] === b[j - 1] ? 0 : 1);
+      row.push(Math.min(swap, (previous[j] as number) + 1, (row[j - 1] as number) + 1));
+    }
+    previous = row;
+  }
+  return previous[b.length] as number;
+}
+
+function sharedPrefix(a: string, b: string): number {
+  let length = 0;
+  while (length < a.length && length < b.length && a[length] === b[length]) {
+    length += 1;
+  }
+  return length;
+}
+
+/**
+ * True when the recogniser could have heard `a` where the speakers said `b`. Speech played
+ * through speakers comes back distorted: "bro" for "Pro", "charging" for "charges". Words
+ * of three letters or more match on one changed letter (two from six letters up), and
+ * longer words also match when they share a stem of four letters.
+ */
+export function soundsAlike(a: string, b: string): boolean {
   if (a === b) {
     return true;
   }
-  if (Math.min(a.length, b.length) < 4 || Math.abs(a.length - b.length) > 1) {
+  const shorter = Math.min(a.length, b.length);
+  if (shorter < 3) {
     return false;
   }
-  let i = 0;
-  let j = 0;
-  let edits = 0;
-  while (i < a.length && j < b.length) {
-    if (a[i] === b[j]) {
-      i += 1;
-      j += 1;
-      continue;
-    }
-    edits += 1;
-    if (edits > 1) {
-      return false;
-    }
-    if (a.length > b.length) {
-      i += 1;
-    } else if (b.length > a.length) {
-      j += 1;
-    } else {
-      i += 1;
-      j += 1;
-    }
+  if (shorter >= 4 && sharedPrefix(a, b) >= 4) {
+    return true;
   }
-  return edits + (a.length - i) + (b.length - j) <= 1;
+  const allowed = shorter >= 6 ? 2 : 1;
+  return Math.abs(a.length - b.length) <= allowed && editDistance(a, b) <= allowed;
 }
 
-/** Word lookup that tolerates one-letter recogniser slips on longer words. */
+/** Word lookup that tolerates the recogniser mishearing what the speakers said. */
 class FuzzyWords {
   private readonly exact: Set<string>;
-  private readonly long: string[];
+  private readonly fuzzy: string[];
+  private readonly cache = new Map<string, boolean>();
 
   constructor(words: readonly string[]) {
     this.exact = new Set(words);
-    this.long = [...this.exact].filter((word) => word.length >= 4);
+    this.fuzzy = [...this.exact].filter((word) => word.length >= 3);
   }
 
-  has = (word: string): boolean =>
-    this.exact.has(word) || (word.length >= 4 && this.long.some((known) => nearlyEqual(known, word)));
+  has = (word: string): boolean => {
+    if (this.exact.has(word)) {
+      return true;
+    }
+    let known = this.cache.get(word);
+    if (known === undefined) {
+      known = word.length >= 3 && this.fuzzy.some((candidate) => soundsAlike(candidate, word));
+      this.cache.set(word, known);
+    }
+    return known;
+  };
 }
 
 /** Share of words and of adjacent word pairs that must come from the reference. */
@@ -104,7 +123,7 @@ export function isEcho(heard: string, spoken: string, threshold = ECHO_THRESHOLD
     const [first = "", second = ""] = pair.split(" ");
     return [...pairs].some((known) => {
       const [a = "", b = ""] = known.split(" ");
-      return nearlyEqual(a, first) && nearlyEqual(b, second);
+      return soundsAlike(a, first) && soundsAlike(b, second);
     });
   });
   const wordShare = coverage(words, vocabulary.has);
@@ -115,6 +134,64 @@ export function isEcho(heard: string, spoken: string, threshold = ECHO_THRESHOLD
 export function novelWords(heard: string, spoken: string): string[] {
   const vocabulary = new FuzzyWords(tokenize(spoken));
   return tokenize(heard).filter((word) => !vocabulary.has(word));
+}
+
+/** Said on their own, these stop the reply and are not sent as a question. */
+const STOP_WORDS = new Set(["stop", "wait", "pause", "quiet", "enough"]);
+const STOP_FILLERS = new Set(["please", "ok", "okay", "hold", "on", "now", "talking", "it", "just", "hey"]);
+
+/** True for "stop", "wait, stop", "okay stop please": a command to the speaker, not a question. */
+export function isStopCommand(text: string): boolean {
+  const words = tokenize(text);
+  return (
+    words.some((word) => STOP_WORDS.has(word)) &&
+    words.every((word) => STOP_WORDS.has(word) || STOP_FILLERS.has(word))
+  );
+}
+
+/** How much of the end of the recognised text decides whether the customer is talking. */
+const BARGE_IN_TAIL = 6;
+
+export type BargeIn = "none" | "speech" | "command";
+
+/**
+ * Whether `heard`, recognised while a reply is under way, is the customer cutting in.
+ * The recogniser keeps appending to one long result while the speakers play, so only the
+ * latest words are judged: `minWords` of them must be words the assistant did not say.
+ * A short utterance with nothing of the assistant in it also counts, and so does a stop
+ * word the assistant did not say.
+ */
+export function bargeIn(heard: string, spoken: string, minWords: number): BargeIn {
+  const words = tokenize(heard);
+  const vocabulary = new FuzzyWords(tokenize(spoken));
+  const novel = words.map((word) => !vocabulary.has(word));
+  const lastThree = Math.max(0, words.length - 3);
+  if (words.some((word, index) => index >= lastThree && novel[index] && STOP_WORDS.has(word))) {
+    return isStopCommand(words.filter((_, index) => novel[index]).join(" ")) ? "command" : "speech";
+  }
+  if (novel.slice(-BARGE_IN_TAIL).filter(Boolean).length >= minWords) {
+    return "speech";
+  }
+  if (words.length >= 2 && words.length < minWords && novel.every(Boolean)) {
+    return "speech";
+  }
+  return "none";
+}
+
+/**
+ * `heard` without the assistant's own words at its start. A barge-in is often recognised
+ * together with the sentence it cut into ("for pro charges can you hear me"): everything
+ * before the first word the assistant did not say is dropped, when that is two words or
+ * more. Returns an empty string when no word is the customer's.
+ */
+export function withoutLeadingEcho(heard: string, spoken: string): string {
+  const vocabulary = new FuzzyWords(tokenize(spoken));
+  const parts = heard.trim().split(/\s+/).filter(Boolean);
+  const first = parts.findIndex((part) => tokenize(part).some((word) => !vocabulary.has(word)));
+  if (first === -1) {
+    return "";
+  }
+  return first >= 2 ? parts.slice(first).join(" ") : parts.join(" ");
 }
 
 /**
@@ -146,6 +223,14 @@ export class EchoRecord {
 
   novelWords(heard: string, now: number): string[] {
     return novelWords(heard, this.text(now));
+  }
+
+  bargeIn(heard: string, now: number, minWords: number): BargeIn {
+    return bargeIn(heard, this.text(now), minWords);
+  }
+
+  withoutLeadingEcho(heard: string, now: number): string {
+    return withoutLeadingEcho(heard, this.text(now));
   }
 
   clear(): void {
