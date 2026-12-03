@@ -25,7 +25,6 @@ fails when the committed files are stale.
 | `GET /api/sessions/{id}/traces` | | `Trace[]`, oldest first |
 | `GET /api/traces/{turn_id}` | | `Trace` |
 | `PUT /api/sessions/{id}/chaos` | `ChaosFlags` | `ChaosFlags` now stored on the session |
-| `WS /ws/voice` | see Voice below | JSON text frames and binary audio frames |
 
 Errors outside a stream use the shape `{"error": {"code": str, "message": str}}` with a
 matching HTTP status. Codes: `INVALID_REQUEST` (422), `SESSION_NOT_FOUND` (404),
@@ -50,8 +49,8 @@ and abort the request.
 
 Every event carries `seq` (increasing by one per stream), `ts` (epoch milliseconds), and
 `turn_id` (null only on `session`).
-The agent runner sets `turn_id`. The transport that owns the stream (the SSE response or
-the voice WebSocket) stamps `seq` and `ts` with `app.core.events.EventStamper`, so
+The agent runner sets `turn_id`. The transport that owns the stream (the SSE response)
+stamps `seq` and `ts` with `app.core.events.EventStamper`, so
 heartbeats share one sequence with the runner's events.
 
 1. `session`: always first.
@@ -102,8 +101,8 @@ traces are PII-redacted (emails masked, PIN digits removed).
 
 ### Interruption
 
-Closing the SSE request, calling `POST /api/sessions/{id}/interrupt`, or sending
-`interrupt` on the voice socket stops the running turn. The runner stores the partial
+Closing the SSE request or calling `POST /api/sessions/{id}/interrupt` stops the running
+turn. Voice barge-in uses the second form. The runner stores the partial
 assistant text (truncated to `heard_text` when given) with `interrupted: true`, drops any
 dangling tool call from the model-facing history, and, when the stream is still open,
 finishes with `message.completed`, `trace`, and `turn.completed` with status
@@ -115,30 +114,31 @@ finishes with `message.completed`, `trace`, and `turn.completed` with status
 name, `retrieval`, `retry`, or `degraded`. `user_notice`, when present, is shown inline in
 the conversation.
 
-## Voice WebSocket
+## Voice
 
-`WS /ws/voice`. Text frames are JSON. Binary frames are raw PCM16 mono audio.
+Voice ships with the browser engine only. There is no voice WebSocket and the backend
+receives no audio.
 
-Client to server:
+* A final speech recognition result is sent as an ordinary `POST /api/chat/stream` with
+  `channel: "voice"`. The response is the same `AgentEvent` stream as chat.
+* The browser speaks the `message.delta` text itself, sentence by sentence, with speech
+  synthesis. On barge-in or stop it cancels playback, aborts the stream, and calls
+  `POST /api/sessions/{id}/interrupt` with `heard_text`: the portion of the reply that was
+  actually spoken. The runner stores that truncated text as the assistant message.
+* Voice turns use `channel: "voice"`. The agent answers in short spoken prose without
+  markdown or citation markers. Citations are still attached to the completed message.
+* `GET /api/config` reports `voice.browser: true` and `voice.server: false`.
 
-| Message | Meaning |
-|---|---|
-| `hello` `{session_id?, engine: "browser" or "server", sample_rate?}` | First frame. |
-| `user.transcript` `{text, final}` | Browser engine: device speech recognition result. A final transcript starts a turn. |
-| binary audio | Server engine: microphone audio at the negotiated sample rate. |
-| `interrupt` `{reason, heard_text?}` | Barge-in or stop. |
-| `ping` | Keep-alive. The server answers with `heartbeat`. |
+### Reserved for a future hosted engine
 
-Server to client: `session`, then `voice.ready`, then per turn the same `AgentEvent`
-sequence as chat. In addition `voice.state` (`idle`, `listening`, `thinking`, `speaking`),
-and for the server engine `transcript` (interim and final speech to text), and
-`tts.audio.start` / binary audio frames / `tts.audio.end` per spoken sentence.
+These contract items exist so a hosted speech pipeline can be added without a contract
+change. The server does not emit or accept them today, and clients must ignore them:
 
-With the browser engine the client speaks `message.delta` text itself, sentence by
-sentence, and reports what was spoken through `heard_text` on interruption.
-
-Voice turns use `channel: "voice"`. The agent answers in short spoken prose without
-markdown or citation markers. Citations are still attached to the completed message.
+* Server to client events: `voice.ready`, `voice.state` (`idle`, `listening`, `thinking`,
+  `speaking`), `transcript` (interim and final speech to text), `tts.audio.start`, and
+  `tts.audio.end`.
+* Client to server messages: `hello`, `user.transcript`, `interrupt`, and `ping`.
+* `VoiceCapabilities.server`, `stt`, `tts`, and the sample rate fields.
 
 ## Chaos flags
 
