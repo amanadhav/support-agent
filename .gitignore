@@ -34,3 +34,4 @@ backend/data/sessions.db
 .DS_Store
 Thumbs.db
 *.log
+.playwright-mcp/
