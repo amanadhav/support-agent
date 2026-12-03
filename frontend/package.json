@@ -14,7 +14,6 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "e2e": "playwright test",
     "gen:contract": "node scripts/gen-contract.mjs"
   },
   "dependencies": {
@@ -31,7 +30,6 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
-    "@playwright/test": "~1.64.1",
     "@tailwindcss/postcss": "^4.3.5",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
