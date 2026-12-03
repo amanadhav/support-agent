@@ -319,12 +319,12 @@ def _usage(usage: CompletionUsage | None) -> Usage:
 def to_openai_messages(request: LLMRequest, *, extra_system: str = "") -> list[dict[str, Any]]:
     """Contract messages as Chat Completions messages.
 
-    One system message carries the stable prompt first and the volatile context after it,
-    so the automatic prefix cache keeps hitting on the stable part.
+    The stable prompt is the first system message and the volatile per-turn context is a
+    second system message after the history. The automatic prefix cache matches whole
+    prefixes, so a context that changes after every tool call must come after everything
+    that does not: the system prompt, the tools, and the history so far.
     """
-    system = "\n\n".join(
-        part for part in (request.system, request.context, extra_system) if part and part.strip()
-    )
+    system = "\n\n".join(part for part in (request.system, extra_system) if part and part.strip())
     out: list[dict[str, Any]] = [{"role": "system", "content": system}] if system else []
     for message in request.messages:
         texts = [b.text for b in message.content if isinstance(b, TextBlock) and b.text.strip()]
@@ -354,6 +354,8 @@ def to_openai_messages(request: LLMRequest, *, extra_system: str = "") -> list[d
         )
         if text:
             out.append({"role": "user", "content": text})
+    if request.context and request.context.strip():
+        out.append({"role": "system", "content": request.context})
     return out
 
 

@@ -45,7 +45,7 @@ class AppSettings(ModuleSettings):
 
     chaos_enabled: bool = True
 
-    runner: Literal["fixture", "agent"] = "fixture"
+    runner: Literal["fixture", "agent"] = "agent"
     # Multiplier applied to the recorded pauses between fixture events: 1.0 replays in real
     # time, 0.5 twice as fast, and 0 never sleeps (used by tests).
     fixture_speed: float = Field(default=1.0, ge=0)
