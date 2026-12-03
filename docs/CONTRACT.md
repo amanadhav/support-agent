@@ -118,9 +118,21 @@ the closing events.
 * When the stream is still open the turn finishes with `message.completed`, `trace`, and
   `turn.completed` with status `interrupted`. Citations are kept only for the text that
   remains.
-* The interrupt only acts on a turn that is still running. If the reply was already
-  complete, `InterruptResponse.interrupted` is `false` and nothing is truncated. Voice
-  clients should expect this, since the server streams faster than speech plays.
+* Late interruption: the server streams faster than speech plays, so a voice barge-in
+  usually arrives after the turn completed. When no turn is running and `heard_text` is
+  given, the interrupt applies to the most recent assistant message of the session (the
+  one of `turn_id` when given), provided that message ends the transcript and
+  `heard_text` is a shorter prefix of it. The comparison is word by word, ignoring case,
+  punctuation, whitespace, markdown, and citation markers, because spoken text has those
+  removed. The stored message is cut to the matching prefix of the server's own text,
+  marked `interrupted: true`, and keeps only the citations whose marker survived. In the
+  model-facing history the reply text becomes that prefix followed by a short marker that
+  the customer interrupted there; tool calls and their results are untouched. An empty
+  `heard_text` keeps the message as an empty interrupted reply, and the history records
+  that nothing was heard. `InterruptResponse.interrupted` is then `true`.
+* `interrupted` is `false`, and nothing changes, when no turn is running and `heard_text`
+  is absent, when the latest message is not an assistant reply (or not the one of
+  `turn_id`), or when `heard_text` does not fit it (not a prefix, or not shorter).
 
 ### Fallbacks
 
@@ -138,7 +150,18 @@ receives no audio.
 * The browser speaks the `message.delta` text itself, sentence by sentence, with speech
   synthesis. On barge-in or stop it cancels playback, aborts the stream, and calls
   `POST /api/sessions/{id}/interrupt` with `heard_text`: the portion of the reply that was
-  actually spoken. The runner stores that truncated text as the assistant message.
+  actually spoken. The runner stores that truncated text as the assistant message, also
+  when the turn already completed (see Interruption).
+* The browser keeps a 20 second record of everything it spoke or queued, cancelled and
+  replaced text included. Recognised text that mostly repeats it (60 percent of words and
+  adjacent word pairs, fuzzy) while speaking or within 1.5 seconds after is echo: it never
+  interrupts and is never sent. While a reply is streaming or spoken, a barge-in needs at
+  least two words the assistant did not say. Escape and the stop button interrupt too.
+* Endpointing: final recognition segments are accumulated and sent as one utterance after
+  1.2 seconds without new speech. One voice turn runs at a time.
+* On the voice channel an ungrounded verdict never regenerates the spoken answer (no
+  `reset` delta): the answer is kept, escalated, and followed by one sentence saying a
+  specialist will confirm the details.
 * Voice turns use `channel: "voice"`. The agent answers in short spoken prose without
   markdown or citation markers. Citations are still attached to the completed message.
 * `GET /api/config` reports `voice.browser: true` and `voice.server: false`.

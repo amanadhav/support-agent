@@ -223,6 +223,24 @@ describe("send", () => {
     expect(turns(h)).toHaveLength(1);
   });
 
+  it("never reports a stopped request as a failure, whatever error the fetch ends with", async () => {
+    const h = harness();
+    h.api.streamChat = (request, handlers) =>
+      new Promise<void>((_, reject) => {
+        h.requests.push(request);
+        handlers.signal?.addEventListener("abort", () =>
+          reject(new ApiError("NETWORK", "Could not reach the support service.")),
+        );
+      });
+    h.api.interrupt = async () => ({ interrupted: false });
+    const sending = h.store.getState().send("Can I get a refund?");
+    await vi.waitFor(() => expect(h.requests).toHaveLength(1));
+    await h.store.getState().stop();
+    await sending;
+    expect(lastTurn(h)).toMatchObject({ phase: "interrupted", error: null });
+    expect(h.store.getState().conversation.banner).toBeNull();
+  });
+
   it("surfaces a transport failure on the turn and lets the customer retry", async () => {
     let fail = true;
     const h = harness();

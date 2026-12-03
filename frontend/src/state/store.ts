@@ -249,8 +249,10 @@ export function createChatStore(deps: ChatDeps): ChatStoreApi {
         }
       } catch (error) {
         if (current()) {
+          // A request that was stopped or aborted (barge-in, stop button, a newer turn) is
+          // never shown as a failure, whatever error the aborted fetch surfaced with.
           dispatch(
-            run.stopped || isAbortError(error)
+            run.stopped || controller.signal.aborted || isAbortError(error)
               ? { type: "request.aborted" }
               : { type: "request.failed", error: toTurnError(error) },
           );

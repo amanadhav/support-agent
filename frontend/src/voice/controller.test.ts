@@ -6,7 +6,7 @@ import { createMemoryStorage } from "@/lib/storage";
 import { createChatStore, type ChatStoreApi } from "@/state/store";
 import { eventOf } from "@/state/testing";
 
-import { VoiceController } from "./controller";
+import { ECHO_GRACE_MS, ENDPOINT_SILENCE_MS, VoiceController, type VoiceTiming } from "./controller";
 import type { RecognitionLike, RecognitionResultEvent, VoiceEnvironment } from "./environment";
 
 // ---------------------------------------------------------------- fake browser
@@ -94,7 +94,11 @@ interface Rig {
   recognition(): FakeRecognition;
 }
 
-function rig(overrides: Partial<VoiceEnvironment> = {}, getUserMedia?: () => Promise<MediaStream>): Rig {
+function rig(
+  overrides: Partial<VoiceEnvironment> = {},
+  getUserMedia?: () => Promise<MediaStream>,
+  timing: VoiceTiming = { endpointMs: 0 },
+): Rig {
   FakeRecognition.instances = [];
   const synth = new FakeSynth();
   const tracks = [{ stop: vi.fn() }];
@@ -139,7 +143,7 @@ function rig(overrides: Partial<VoiceEnvironment> = {}, getUserMedia?: () => Pro
       }) as unknown as AudioContext,
     ...overrides,
   };
-  const controller = new VoiceController(store, env);
+  const controller = new VoiceController(store, env, timing);
   return {
     controller,
     store,
@@ -217,8 +221,9 @@ describe("listening and sending", () => {
     expect(r.controller.getModel()).toMatchObject({ state: "listening", interim: "where is my" });
 
     r.recognition().say("where is my refund", true);
-    expect(r.controller.getModel()).toMatchObject({ state: "thinking", final: "where is my refund", interim: "" });
+    expect(r.controller.getModel()).toMatchObject({ state: "listening", interim: "where is my refund" });
     await flush();
+    expect(r.controller.getModel()).toMatchObject({ state: "thinking", final: "where is my refund", interim: "" });
     expect(r.requests).toHaveLength(1);
     expect(r.requests[0]).toMatchObject({ message: "where is my refund", channel: "voice" });
     const turn = r.store.getState().conversation.turns.at(-1);
@@ -397,6 +402,124 @@ describe("barge-in", () => {
     await settle();
     expect(r.interrupts[0]?.body.heard_text).toBe("");
     expect(r.requests.map((request) => request.message)).toEqual(["first question", "no I meant the second one"]);
+  });
+});
+
+describe("endpointing", () => {
+  it("waits for a silence before sending, and merges a pause-split utterance into one turn", async () => {
+    expect(ENDPOINT_SILENCE_MS).toBe(1200);
+    vi.useFakeTimers();
+    const r = rig({}, undefined, {});
+    await listening(r);
+
+    r.recognition().say("I want to check", true); // a short pause finalises the first part
+    await vi.advanceTimersByTimeAsync(ENDPOINT_SILENCE_MS - 200);
+    expect(r.requests).toHaveLength(0);
+    r.recognition().say("my", false); // new speech restarts the silence timer
+    expect(r.controller.getModel()).toMatchObject({ state: "listening", interim: "I want to check my" });
+    await vi.advanceTimersByTimeAsync(ENDPOINT_SILENCE_MS - 200);
+    r.recognition().say("my refund", true);
+    expect(r.controller.getModel().interim).toBe("I want to check my refund");
+    await vi.advanceTimersByTimeAsync(ENDPOINT_SILENCE_MS - 1);
+    expect(r.requests).toHaveLength(0);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(r.requests).toHaveLength(1);
+    expect(r.requests[0]).toMatchObject({ message: "I want to check my refund", channel: "voice" });
+  });
+});
+
+describe("echo guard on speakers", () => {
+  it("drops a blend of an earlier answer and its replacement, even after a reset", async () => {
+    const r = rig();
+    await listening(r);
+    await startTurn(r, "which email is on my account");
+    r.streams[0]?.emit(delta("I can't see your account email until you verify it. Then"));
+    r.synth.play(0);
+    r.streams[0]?.emit(
+      delta("I don't have enough information to identify which email is on your account. Could you", true),
+    );
+    r.synth.play(1);
+    const cancelledBefore = r.synth.cancelled;
+
+    const blended =
+      "I can't see your account email until you I don't have enough information to identify which email is on your account";
+    r.recognition().say(blended, false);
+    expect(r.controller.getModel().interim).toBe("");
+    r.recognition().say(blended, true);
+    await flush();
+    expect(r.synth.cancelled).toBe(cancelledBefore);
+    expect(r.requests).toHaveLength(1);
+    expect(r.interrupts).toHaveLength(0);
+    expect(r.controller.getModel()).toMatchObject({ state: "speaking", interim: "" });
+  });
+
+  it("needs two new words to barge in while the assistant is speaking", async () => {
+    const r = rig();
+    await listening(r);
+    await startTurn(r, "tell me about plans");
+    r.streams[0]?.emit(delta("The Pro plan costs twenty dollars. More text"));
+    r.synth.play(0, { reached: 4 });
+
+    r.recognition().say("okay", false);
+    r.recognition().say("the pro plan okay", false);
+    await flush();
+    expect(r.interrupts).toHaveLength(0);
+    expect(r.controller.getModel().state).toBe("speaking");
+
+    r.recognition().say("wait which team plan", false);
+    await settle();
+    expect(r.interrupts).toHaveLength(1);
+    expect(r.controller.getModel()).toMatchObject({ state: "listening", interim: "wait which team plan" });
+  });
+
+  it("checks transcripts against the record during the grace period only", async () => {
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
+    const r = rig();
+    await listening(r);
+    await startTurn(r, "hello");
+    r.streams[0]?.emit(delta("Your plan renews on March third."));
+    r.streams[0]?.emit({ ...eventOf("policy_answer", "message.completed"), turn_id: "t1" });
+    r.streams[0]?.end();
+    await flush();
+    r.synth.play(0, { finish: true });
+
+    now.mockReturnValue(1_000_000 + ECHO_GRACE_MS - 100);
+    r.recognition().say("your plan renews on march third", true);
+    await flush();
+    expect(r.requests).toHaveLength(1);
+
+    now.mockReturnValue(1_000_000 + ECHO_GRACE_MS + 100);
+    r.recognition().say("my plan renews on march third right", true);
+    await flush();
+    expect(r.requests).toHaveLength(2);
+  });
+
+  it("Escape stops the reply while it is spoken", async () => {
+    const r = rig();
+    await listening(r);
+    expect(r.controller.onKey("Escape")).toBe(false); // nothing to stop
+    await startTurn(r, "hello");
+    r.streams[0]?.emit(delta("A sentence is spoken now. Another one"));
+    r.synth.play(0, { reached: 11 });
+
+    expect(r.controller.onKey("Enter")).toBe(false);
+    expect(r.controller.onKey("Escape")).toBe(true);
+    await settle();
+    expect(r.interrupts[0]?.body.heard_text).toBe("A sentence");
+    expect(r.controller.getModel().state).toBe("listening");
+  });
+
+  it("never shows an error for a request it aborted", async () => {
+    const r = rig();
+    await listening(r);
+    await startTurn(r, "first question");
+    r.recognition().say("no I meant the second one", true);
+    await settle();
+    const first = r.store.getState().conversation.turns[0];
+    expect(first?.error).toBeNull();
+    expect(first?.phase).toBe("interrupted");
+    expect(r.store.getState().conversation.banner).toBeNull();
   });
 });
 
